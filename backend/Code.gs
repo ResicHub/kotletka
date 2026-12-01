@@ -26,7 +26,8 @@ const SCHEMA = {
   Places:  ['id', 'name', 'address', 'lat', 'lng', 'type', 'osm_id', 'created_by', 'created_at',
             'lunch', 'lunch_from', 'lunch_to', 'lunch_menu', 'lunch_photo_id', 'open_from', 'open_to',
             'promo', 'promo_by', 'promo_at'],  // promo = current promotions (free text), who and when last set it
-  Dishes:  ['id', 'place_id', 'name', 'description', 'category', 'price', 'photo_id', 'created_by', 'created_at'],
+  // lunch = 'yes' when the dish is part of the business lunch (any category); empty otherwise
+  Dishes:  ['id', 'place_id', 'name', 'description', 'category', 'price', 'photo_id', 'created_by', 'created_at', 'lunch'],
   Reviews: ['id', 'dish_id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
   // reviews of the establishment itself (one per user per place)
   PlaceReviews: ['id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
@@ -104,6 +105,8 @@ const ACTIONS = {
   // Returns a fresh app session, so the user stays signed in for SESSION_DAYS without Google's 1-hour token.
   me(req) {
     const user = auth_(req);
+    // self-healing: if Users ever gets two rows for one person, merge them on the next sign-in
+    try { if (hasDuplicateUsers_()) withLock_(dedupeUsers_); } catch (e) { console.error(e); }
     const out = publicUser_(user);
     out.session = issueSession_(user.id);
     return out;
@@ -319,6 +322,7 @@ const ACTIONS = {
         photo_id: '',
         created_by: user.id,
         created_at: now_(),
+        lunch: d.lunch ? 'yes' : '',
       };
       if (d.photo) dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id);
       appendRow_('Dishes', dish);
@@ -338,6 +342,7 @@ const ACTIONS = {
       dish.description = str_(d.description, LIMITS.description);
       dish.category = category_(d.category);
       dish.price = price_(d.price);
+      if ('lunch' in d) dish.lunch = d.lunch ? 'yes' : ''; // older app versions don't send it: keep the value
       if (d.removePhoto) { trashPhoto_(dish); dish.photo_id = ''; }
       if (d.photo) { trashPhoto_(dish); dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id); }
       updateRow_('Dishes', dish);
@@ -361,7 +366,7 @@ const ACTIONS = {
     const user = auth_(req);
     const r = req.review || {};
     const rating = Math.round(Number(r.rating));
-    if (!(rating >= 0 && rating <= 10)) throw new ApiError('bad_rating');
+    if (!(rating >= 1 && rating <= 10)) throw new ApiError('bad_rating'); // 1–10 (0 was removed; old 0 ratings stay as they are)
     const comment = text_(r.comment, LIMITS.comment);
     return withLock_(() => {
       const dish = findById_('Dishes', r.dish_id);
@@ -390,7 +395,7 @@ const ACTIONS = {
     const user = auth_(req);
     const r = req.review || {};
     const rating = Math.round(Number(r.rating));
-    if (!(rating >= 0 && rating <= 10)) throw new ApiError('bad_rating');
+    if (!(rating >= 1 && rating <= 10)) throw new ApiError('bad_rating'); // 1–10 (0 was removed; old 0 ratings stay as they are)
     const comment = text_(r.comment, LIMITS.comment);
     return withLock_(() => {
       const place = findById_('Places', r.place_id);
@@ -699,7 +704,7 @@ function cleanPlace_(p) {
 }
 function cleanDish_(d) {
   return { id: d.id, place_id: d.place_id, name: d.name, description: d.description, category: category_(d.category),
-    price: d.price === '' ? null : Number(d.price), photo_id: d.photo_id, created_by: d.created_by, created_at: d.created_at };
+    price: d.price === '' ? null : Number(d.price), photo_id: d.photo_id, created_by: d.created_by, created_at: d.created_at, lunch: d.lunch === 'yes' };
 }
 function cleanPlaceReview_(r) {
   return { id: r.id, place_id: r.place_id, user_id: r.user_id, rating: Number(r.rating),
@@ -863,22 +868,37 @@ function importPlacesFromOSM() {
 // Keeps the first row of each id, fills its empty cells from the copies, deletes the copies.
 function dedupeUsers() {
   withLock_(() => {
-    const users = readAll_('Users');
-    const first = {};
-    const extra = [];
-    users.forEach(u => {
-      const keep = first[u.id];
-      if (!keep) { first[u.id] = u; return; }
-      SCHEMA.Users.forEach(c => {
-        if ((keep[c] === '' || keep[c] == null) && u[c] !== '' && u[c] != null) { keep[c] = u[c]; keep._changed = true; }
-      });
-      extra.push(u);
-    });
-    Object.keys(first).forEach(id => { if (first[id]._changed) updateRow_('Users', first[id]); });
-    const sh = sheet_('Users');
-    extra.sort((a, b) => b._row - a._row).forEach(u => sh.deleteRow(u._row));
-    console.log('Removed ' + extra.length + ' duplicate user rows.');
+    console.log('Removed ' + dedupeUsers_() + ' duplicate user rows.');
+    // different ids with one email are different Google accounts of one person: reported, not merged (reviews belong to the ids)
+    const byEmail = {};
+    readAll_('Users').forEach(u => { const e = String(u.email || '').toLowerCase(); if (e) (byEmail[e] = byEmail[e] || []).push(u.id); });
+    Object.keys(byEmail).filter(e => byEmail[e].length > 1).forEach(e => console.log('Same email, several ids: ' + e + ' → ' + byEmail[e].join(', ')));
   });
+}
+
+function hasDuplicateUsers_() {
+  const ids = readAll_('Users').map(u => u.id);
+  return new Set(ids).size < ids.length;
+}
+
+// Keeps the first row of each id, fills its empty cells from the copies, deletes the copies. Call under the lock.
+function dedupeUsers_() {
+  const users = readAll_('Users');
+  const first = {};
+  const extra = [];
+  users.forEach(u => {
+    const keep = first[u.id];
+    if (!keep) { first[u.id] = u; return; }
+    SCHEMA.Users.forEach(c => {
+      if ((keep[c] === '' || keep[c] == null) && u[c] !== '' && u[c] != null) { keep[c] = u[c]; keep._changed = true; }
+    });
+    extra.push(u);
+  });
+  Object.keys(first).forEach(id => { if (first[id]._changed) updateRow_('Users', first[id]); });
+  const sh = sheet_('Users');
+  extra.sort((a, b) => b._row - a._row).forEach(u => sh.deleteRow(u._row));
+  if (extra.length) delete MEMO_.Users;
+  return extra.length;
 }
 
 // ===== ONE-TIME CLEANUP =====
@@ -975,6 +995,7 @@ function deleteUnusedPhotos() {
 // A copy of the whole Sheet is saved to the Drive folder "Kotletka — backups"; only the last BACKUP_KEEP copies are kept.
 // Run setupDailyBackup once: it schedules backupNow every night (~3:00) and makes the first copy right away.
 function backupNow() {
+  try { if (hasDuplicateUsers_()) withLock_(dedupeUsers_); } catch (e) { console.error(e); } // daily: merge duplicate users
   const props = PropertiesService.getScriptProperties();
   let folder;
   try { folder = DriveApp.getFolderById(props.getProperty('BACKUP_FOLDER_ID')); } catch (e) { folder = null; }

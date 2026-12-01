@@ -67,6 +67,7 @@
     S.loading++; renderBanner();
     try {
       const data = await API.call('getAll');
+      data.users = (data.users || []).filter((u, i, all) => all.findIndex(x => x.id === u.id) === i); // one person = one entry
       data.reactions = data.reactions || []; data.wishlist = data.wishlist || []; data.place_reviews = data.place_reviews || [];
       if (!API.user) delete data.badges_shown;
       S.db = data; S.offline = false; S.loaded = true;
@@ -316,13 +317,13 @@
     if (IX.statsCache[uid]) return IX.statsCache[uid];
     const rs = S.db.reviews.filter(r => r.user_id === uid);
     const s = { reviews: rs.length, photos: 0, places: 0, cat: {}, group: {}, low: 0, perfect: 0, minRating: 10,
-      night: 0, longest: 0, short: 0, firsts: 0, placesAdded: S.db.places.filter(p => p.created_by === uid).length, hearts: 0, clowns: 0 };
+      night: 0, longest: 0, short: 0, firsts: 0, lunch: 0, placesAdded: S.db.places.filter(p => p.created_by === uid).length, hearts: 0, clowns: 0 };
     const places = new Set();
     rs.forEach(r => {
       const d = IX.dish[r.dish_id]; const rating = +r.rating;
       if (r.photo_id) s.photos++;
       places.add(r.place_id);
-      if (d) { const k = I18N.normCat(d.category), g = I18N.groupOf(k); s.cat[k] = (s.cat[k] || 0) + 1; s.group[g] = (s.group[g] || 0) + 1; }
+      if (d) { const k = I18N.normCat(d.category), g = I18N.groupOf(k); s.cat[k] = (s.cat[k] || 0) + 1; s.group[g] = (s.group[g] || 0) + 1; if (isLunchDish(d)) s.lunch++; }
       if (rating <= 2) s.low++;
       if (rating === 10) s.perfect++;
       s.minRating = Math.min(s.minRating, rating);
@@ -603,14 +604,18 @@
   }
   // Two-step category filter: group chips, then subcategory chips for the chosen group.
   function catMatch(d, f) {
+    if (f.lunch && !isLunchDish(d)) return false;
     if (!f.g) return true;
     if (I18N.groupOf(d.category) !== f.g) return false;
     return !f.s || I18N.normCat(d.category) === f.s;
   }
   function catFilter(dishes, f, act) {
     const groups = I18N.GROUPS.filter(g => dishes.some(d => I18N.groupOf(d.category) === g));
-    if (groups.length < 2 && !f.g) return '';
-    let html = chips(groups, f.g, act + '-g', g => I18N.group(g));
+    // "Business lunch" chip: only when some dish here has the flag
+    const lunchChip = dishes.some(d => d.lunch) || f.lunch
+      ? `<button class="chip ${f.lunch ? 'on' : ''}" data-act="${act}-lunch">${icon('lunch')} ${t('has_lunch')}</button><span class="chip-sep"></span>` : '';
+    if (groups.length < 2 && !f.g && !lunchChip) return '';
+    let html = chips(groups, f.g, act + '-g', g => I18N.group(g), lunchChip);
     const subs = f.g ? I18N.CAT_TREE[f.g].filter(k => dishes.some(d => I18N.normCat(d.category) === k)) : [];
     if (subs.length > 1) html += chips(subs, f.s, act + '-s', k => I18N.cat(k), '', 'sub');
     return html;
@@ -628,6 +633,9 @@
   }
 
   // ----- Place -----
+  // Part of a business lunch: the "Business lunch" flag (any category) or the old "Business lunch" category
+  function isLunchDish(d) { return !!d.lunch || I18N.normCat(d.category) === 'business_lunch'; }
+  const lunchDishTag = d => d.lunch ? ` <span class="lunch-tag">· ${t('has_lunch')}</span>` : '';
   // A dish shows its own photo; if it has none, the newest photo from its reviews.
   function dishPhoto(d) {
     if (d.photo_id) return d.photo_id;
@@ -653,7 +661,7 @@
     return `<button class="item" data-act="open-dish" data-id="${esc(d.id)}">
       ${photo ? `<img class="thumb" loading="lazy" src="${esc(API.photoUrl(photo, 200))}" alt="">` : `<div class="thumb ph">${icon('camera')}</div>`}
       <div class="item-main"><div class="item-title">${esc(d.name)}</div>
-      <div class="item-sub">${showPlace && place ? esc(place.name) + ' · ' : ''}${esc(I18N.cat(d.category))}${priceHtml(d.price)}</div>
+      <div class="item-sub">${showPlace && place ? esc(place.name) + ' · ' : ''}${esc(I18N.cat(d.category))}${lunchDishTag(d)}${priceHtml(d.price)}</div>
       <div class="item-sub small">${t('reviews_n', st.count)}</div></div>
       ${badge(st.avg, st.count)}</button>`;
   }
@@ -800,7 +808,7 @@
       <div class="card hero">
         ${dishPhoto(d) ? `<img class="hero-photo" src="${esc(API.photoUrl(dishPhoto(d), 1000))}" data-act="view-photo" data-src="${esc(API.photoUrl(dishPhoto(d), 1600))}" alt="">` : ''}
         <div class="hero-top"><div>
-          <div class="item-sub">${esc(I18N.catFull(d.category))}${priceHtml(d.price)}</div>
+          <div class="item-sub">${esc(I18N.catFull(d.category))}${lunchDishTag(d)}${priceHtml(d.price)}</div>
           <h1>${esc(d.name)}</h1>
           <button class="link" data-act="open-place" data-id="${esc(p.id)}">${icon('pin')} ${esc(p.name || '')}</button>
         </div>${badge(st.avg, st.count)}</div>
@@ -1060,13 +1068,23 @@
       <label>${t('category')}<select name="group" required><option value="">—</option>${I18N.GROUPS.map(g =>
         `<option value="${g}" ${g === group0 ? 'selected' : ''}>${esc(I18N.group(g))}</option>`).join('')}</select></label>
       <label class="sub-wrap" ${group0 && I18N.CAT_TREE[group0].length ? '' : 'hidden'}>${t('subcategory')}<select name="sub">${subOptions(group0)}</select></label>
+      <label class="check"><input type="checkbox" name="lunch" ${dish.lunch ? 'checked' : ''}> ${icon('lunch')} ${t('dish_lunch')}</label>
       <label>${t('price')}, ${CFG.CURRENCY} <span class="muted">(${t('optional')})</span><input name="price" type="number" inputmode="numeric" min="0" step="1" value="${dish.price == null ? '' : esc(dish.price)}"></label>
       <label>${t('description')} <span class="muted">(${t('optional')})</span><textarea name="description" maxlength="300" rows="2" placeholder="${t('dish_desc_ph')}">${esc(dish.description)}</textarea></label>
       <div class="label">${t('photo')} <span class="muted">(${t('optional')})</span></div>
       ${photoPickerHtml(dish.photo_id)}
+      ${edit ? '' : `<label class="check incl-toggle"><input type="checkbox" name="with_review" checked> ${icon('star')} ${t('include_review')}</label>
+      <div class="incl-review">
+        ${starsHtml()}
+        <label>${t('comment')}<textarea name="comment" maxlength="500" rows="3" placeholder="${t('comment_ph')}"></textarea></label>
+        <p class="muted small">${t('include_review_photo')}</p>
+      </div>`}
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-dish', w); if (!edit) $('input', f).focus();
       const ph = bindPhotoPicker(f);
+      // New dish: optional review in the same form (on by default); the dish photo becomes the review photo too
+      const withRev = $('[name=with_review]', f), stars = edit ? null : bindStars(f, null);
+      if (withRev) withRev.addEventListener('change', () => { $('.incl-review', f).hidden = !withRev.checked; });
       const gSel = $('[name=group]', f), sSel = $('[name=sub]', f), subWrap = $('.sub-wrap', f);
       gSel.addEventListener('change', () => {
         const hasSubs = (I18N.CAT_TREE[gSel.value] || []).length > 0;
@@ -1078,15 +1096,27 @@
         if (ph.busy) return;
         const data = Object.fromEntries(new FormData(f));
         data.category = (I18N.CAT_TREE[data.group] || []).length ? data.sub : data.group;
-        delete data.group; delete data.sub;
+        data.lunch = !!data.lunch;
+        const review = withRev && withRev.checked ? { rating: stars.value, comment: data.comment || '' } : null;
+        if (review && review.rating == null) { toast(I18N.err('bad_rating'), true); return; }
+        delete data.group; delete data.sub; delete data.with_review; delete data.comment;
         if (ph.photo) data.photo = ph.photo;
         if (ph.removePhoto) data.removePhoto = true;
         const btn = $('button[type=submit]', f);
-        const res = await busy(btn, () => edit
-          ? API.call('editDish', { dish: { ...data, id: dish.id } })
-          : API.call('addDish', { dish: { ...data, place_id: placeId } })).catch(() => null);
+        let reviewErr = null; // the dish is saved even if its review fails
+        const res = await busy(btn, async () => {
+          const saved = await (edit
+            ? API.call('editDish', { dish: { ...data, id: dish.id } })
+            : API.call('addDish', { dish: { ...data, place_id: placeId } }));
+          if (review) {
+            try { upsert('reviews', await API.call('saveReview', { review: { dish_id: saved.id, ...review, photo: ph.photo } })); }
+            catch (err) { reviewErr = err.code || 'error'; }
+          }
+          return saved;
+        }).catch(() => null);
         if (!res) return;
-        upsert('dishes', res); closeSheet(); afterChange(); toast(t('saved'));
+        upsert('dishes', res); closeSheet(); afterChange();
+        toast(reviewErr ? I18N.err(reviewErr) : t('saved'), !!reviewErr);
         if (!edit) go('dish', { id: res.id });
       });
     });
@@ -1158,28 +1188,37 @@
         place_id: place.id, rating, comment, photo: ph.photo, removePhoto: ph.removePhoto } }),
       res => upsert('place_reviews', res));
   }
-  // 0–10 rating + comment + photo. save(rating, comment, photo) → Promise of the saved review; done(review) updates the data.
+  // 1–10 stars (used by the review form and by "include my review" in the dish form)
+  function starsHtml() {
+    return `<div class="label">${t('your_rating')}: <b class="r-val">—</b>/10</div>
+      <div class="stars">${Array.from({ length: 10 }, (_, i) =>
+        `<button type="button" class="star" data-r="${i + 1}" aria-label="${i + 1}">${icon('star')}</button>`).join('')}</div>`;
+  }
+  // Returns { value } = the chosen rating or null. Old 0 ratings (before 1–10) start empty, so a new one must be chosen.
+  function bindStars(root, initial) {
+    let rating = initial >= 1 ? initial : null;
+    const paint = () => {
+      $('.r-val', root).textContent = rating == null ? '—' : rating;
+      root.querySelectorAll('.star').forEach(s => s.classList.toggle('on', rating != null && +s.dataset.r <= rating));
+    };
+    paint();
+    $('.stars', root).addEventListener('click', e => { const s = e.target.closest('.star'); if (s) { rating = +s.dataset.r; paint(); } });
+    return { get value() { return rating; } };
+  }
+  // 1–10 rating + comment + photo. save(rating, comment, photo) → Promise of the saved review; done(review) updates the data.
   function ratingForm(existing, labelHtml, save, done) {
-    let rating = existing ? +existing.rating : null;
-    const starBtns = Array.from({ length: 10 }, (_, i) =>
-      `<button type="button" class="star" data-r="${i + 1}" aria-label="${i + 1}">${icon('star')}</button>`).join('');
     openSheet(existing ? t('edit_review') : t('write_review'), `<form class="form" id="f-review">
       <div class="label">${labelHtml}</div>
-      <div class="label">${t('your_rating')}: <b id="r-val">${rating == null ? '—' : rating}</b>/10</div>
-      <div class="stars"><button type="button" class="star zero" data-r="0">0</button>${starBtns}</div>
+      ${starsHtml()}
       <label>${t('comment')}<textarea name="comment" maxlength="500" rows="3" placeholder="${t('comment_ph')}">${esc(existing ? existing.comment : '')}</textarea></label>
       ${photoPickerHtml(existing && existing.photo_id)}
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-review', w);
-      const paint = () => {
-        $('#r-val', f).textContent = rating == null ? '—' : rating;
-        f.querySelectorAll('.star').forEach(s => s.classList.toggle('on', rating != null && +s.dataset.r <= rating && +s.dataset.r > 0 || (rating === 0 && s.dataset.r === '0')));
-      };
-      paint();
-      $('.stars', f).addEventListener('click', e => { const s = e.target.closest('.star'); if (s) { rating = +s.dataset.r; paint(); } });
+      const stars = bindStars(f, existing ? +existing.rating : null);
       const ph = bindPhotoPicker(f);
       f.addEventListener('submit', async e => {
         e.preventDefault();
+        const rating = stars.value;
         if (rating == null) { toast(I18N.err('bad_rating'), true); return; }
         if (ph.busy) return;
         const btn = $('button[type=submit]', f);
@@ -1298,9 +1337,11 @@
     'open-dish': el => go('dish', { id: el.dataset.id }),
     'more-places': () => { S.placesLimit += 60; $('#places-list').innerHTML = placesListHtml(); },
     'places-type': el => { S.placesType = el.dataset.v; S.placesLimit = 60; render(); },
-    'dish-g': el => { S.dishCat = { g: el.dataset.v, s: '' }; render(); },
+    'dish-g': el => { S.dishCat = { ...S.dishCat, g: el.dataset.v, s: '' }; render(); },
+    'dish-lunch': () => { S.dishCat.lunch = !S.dishCat.lunch; render(); },
+    'top-lunch': () => { S.topCat.lunch = !S.topCat.lunch; render(); },
     'dish-s': el => { S.dishCat.s = el.dataset.v; render(); },
-    'top-g': el => { S.topCat = { g: el.dataset.v, s: '' }; render(); },
+    'top-g': el => { S.topCat = { ...S.topCat, g: el.dataset.v, s: '' }; render(); },
     'top-s': el => { S.topCat.s = el.dataset.v; render(); },
     'wish-toggle': async el => {
       const id = el.dataset.id;

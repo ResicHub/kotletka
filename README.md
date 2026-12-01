@@ -1,6 +1,6 @@
 # Kotletka — food reviews for Krasnoyarsk
 
-A small app for friends who like to eat out: pick a place on the map, pick or add a dish, rate it 0–10,
+A small app for friends who like to eat out: pick a place on the map, pick or add a dish, rate it 1–10,
 leave a comment and a photo, see what others said, and browse the city's top dishes.
 
 - **Works on:** Android, iPhone, PC — anything with a browser. No app store needed.
@@ -18,9 +18,11 @@ Google blocks sign-in inside in-app browsers.
 
 ## What you can do
 
-- **Rate dishes:** 0–10, with an optional comment and photo. One review per dish; writing again edits it.
+- **Rate dishes:** 1–10, with an optional comment and photo. One review per dish; writing again edits it.
   You can edit or delete your own reviews.
-- **Add places and dishes** that are missing. Duplicates (the same place nearby, the same dish in one place) are refused.
+- **Add places and dishes** that are missing. When you add a dish you can write your review in the same form; its photo goes to the review too.
+  A dish can be marked "Part of the business lunch" and still keep its category (soup, salad…).
+  Duplicates (the same place nearby, the same dish in one place) are refused.
 - **Top dishes:** the best-rated dishes in the city. A dish with one 10/10 doesn't beat a dish with ten 9/10s.
 - **Filters:** dish category and subcategory, "Open now", "Business lunch".
   Establishments and dishes can be sorted by rating or by the number of reviews.

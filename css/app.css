@@ -222,17 +222,20 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .sheet-head h2 { font-size: 18px; margin: 0; }
 .confirm-text { font-size: 16px; }
 .form label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
-.form input:not([type=file]), .form select, .form textarea {
+.form input:not([type=file]):not([type=checkbox]), .form select, .form textarea {
   display: block; width: 100%; margin-top: 5px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--input-bg); color: var(--text); font-weight: 400;
 }
 .form input:focus, .form select:focus, .form textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 .form label.btn { display: inline-flex; margin: 0; font-size: 13.5px; }
+.form label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.form label.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
+.form label.check .ic { color: var(--accent); }
+.incl-toggle { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.incl-review { margin-bottom: 4px; }
 .stars { display: flex; gap: 2px; margin-bottom: 14px; flex-wrap: nowrap; }
 .star { border: 0; background: none; padding: 2px; color: var(--star-off); flex: 1; max-width: 36px; }
 .star .ic { width: 100%; height: auto; aspect-ratio: 1; }
 .star.on { color: #f2b01e; }
-.star.zero { font-weight: 700; font-size: 13px; border: 1.5px solid var(--star-off); border-radius: 8px; color: var(--muted); max-width: 30px; margin-right: 4px; }
-.star.zero.on { border-color: var(--lo); color: var(--lo); }
 .photo-pick { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .photo-pick img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
 .ph-note { flex-basis: 100%; }
