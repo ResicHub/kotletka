@@ -45,12 +45,13 @@ const PLACE_TYPES = ['cafe', 'restaurant', 'fast_food', 'bar', 'coffee', 'bakery
 const CATEGORIES = [
   'soups', 'salads', 'meat', 'fish', 'starters', 'pelmeni', 'pasta', 'other_main',   // Main
   'pizza', 'burgers', 'sushi', 'shawarma', 'other_fast',                            // Fast food
-  'breakfast', 'business_lunch', 'bakery', 'desserts',                              // single categories
+  'breakfast', 'bakery', 'desserts',                                                // single categories
   'coffee', 'tea', 'soft_drinks', 'alcohol',                                        // Drinks
 ];
 // Old keys from the first version → new keys (used by setup() to update existing dishes)
+// business_lunch was a category; now it is the Dishes.lunch flag (cleanDish_ and setup() turn old ones into the flag)
 const LEGACY_CATEGORIES = { dumplings: 'pelmeni', asian: 'other_main', street_food: 'other_fast',
-  drinks: 'soft_drinks', other: 'other_main' };
+  drinks: 'soft_drinks', other: 'other_main', business_lunch: 'other_main' };
 
 const LIMITS = { promo: 500, name: 80, placeName: 30, address: 30, description: 300, comment: 500, displayName: 40, lunchMenu: 600, photoBytes: 900000 }; // the app sends optimized JPEGs of ~150–450 KB
 
@@ -704,7 +705,8 @@ function cleanPlace_(p) {
 }
 function cleanDish_(d) {
   return { id: d.id, place_id: d.place_id, name: d.name, description: d.description, category: category_(d.category),
-    price: d.price === '' ? null : Number(d.price), photo_id: d.photo_id, created_by: d.created_by, created_at: d.created_at, lunch: d.lunch === 'yes' };
+    price: d.price === '' ? null : Number(d.price), photo_id: d.photo_id, created_by: d.created_by, created_at: d.created_at,
+    lunch: d.lunch === 'yes' || d.category === 'business_lunch' };
 }
 function cleanPlaceReview_(r) {
   return { id: r.id, place_id: r.place_id, user_id: r.user_id, rating: Number(r.rating),
@@ -788,7 +790,10 @@ function setup() {
   }
   // Update dishes saved with old category keys
   const dishes = readAll_('Dishes').filter(d => d.category && d.category !== category_(d.category));
-  dishes.forEach(d => { d.category = category_(d.category); updateRow_('Dishes', d); });
+  dishes.forEach(d => {
+    if (d.category === 'business_lunch') d.lunch = 'yes'; // the old category becomes the flag
+    d.category = category_(d.category); updateRow_('Dishes', d);
+  });
   if (dishes.length) console.log('Updated categories of ' + dishes.length + ' dishes.');
 
   sessionSecret_();

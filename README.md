@@ -21,10 +21,10 @@ Google blocks sign-in inside in-app browsers.
 - **Rate dishes:** 1–10, with an optional comment and photo. One review per dish; writing again edits it.
   You can edit or delete your own reviews.
 - **Add places and dishes** that are missing. When you add a dish you can write your review in the same form; its photo goes to the review too.
-  A dish can be marked "Part of the business lunch" and still keep its category (soup, salad…).
+  Business lunch dishes are not a separate category: mark a dish "Part of the business lunch" and keep its real category (soup, salad…).
   Duplicates (the same place nearby, the same dish in one place) are refused.
 - **Top dishes:** the best-rated dishes in the city. A dish with one 10/10 doesn't beat a dish with ten 9/10s.
-- **Filters:** dish category and subcategory, "Open now", "Business lunch".
+- **Filters:** dish category and subcategory, "Business lunch".
   Establishments and dishes can be sorted by rating or by the number of reviews.
 - **Business lunch:** every place has a block with yes / no / unknown, hours and a menu (text or a photo). Anyone can update it.
 - **Opening hours:** anyone can set them; places show "Open now" or "Closed".
@@ -38,7 +38,7 @@ Google blocks sign-in inside in-app browsers.
 ## Dish categories
 
 Main (soups, salads, meat, fish, pelmeni, pasta, other) · Fast food (pizza, burgers, sushi, shaurma, other) ·
-Breakfast · Business lunch · Bakery · Desserts · Snacks · Drinks (coffee, tea, non-alcoholic, alcohol)
+Breakfast · Bakery · Desserts · Snacks · Drinks (coffee, tea, non-alcoholic, alcohol)
 
 ## Good to know
 

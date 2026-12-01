@@ -38,9 +38,9 @@
       bakery: 'Bakery', canteen: 'Canteen', other: 'Other' },
     cats: { soups: 'Soups', salads: 'Salads', meat: 'Meat', fish: 'Fish', starters: 'Snacks', pelmeni: 'Pelmeni',
       pasta: 'Pasta', other_main: 'Other main', pizza: 'Pizza', burgers: 'Burgers', sushi: 'Sushi', shawarma: 'Shaurma',
-      other_fast: 'Other fast food', breakfast: 'Breakfast', business_lunch: 'Business lunch', bakery: 'Bakery',
+      other_fast: 'Other fast food', breakfast: 'Breakfast', bakery: 'Bakery',
       desserts: 'Desserts', coffee: 'Coffee', tea: 'Tea', soft_drinks: 'Non-alcoholic', alcohol: 'Alcohol' },
-    groups: { main: 'Main', fast_food: 'Fast food', breakfast: 'Breakfast', business_lunch: 'Business lunch',
+    groups: { main: 'Main', fast_food: 'Fast food', breakfast: 'Breakfast',
       bakery: 'Bakery', desserts: 'Desserts', starters: 'Snacks', drinks: 'Drinks' },
     subcategory: 'Subcategory', types_pick: 'Type (choose one or more)', pick_one_type: 'Choose at least one type',
     lunch: 'Business lunch', lunch_q: 'Is there a business lunch?', yes: 'Yes', no: 'No', unknown: 'Unknown',
@@ -120,9 +120,9 @@
       bakery: 'Пекарня', canteen: 'Столовая', other: 'Другое' },
     cats: { soups: 'Супы', salads: 'Салаты', meat: 'Мясо', fish: 'Рыба', starters: 'Закуски', pelmeni: 'Пельмени',
       pasta: 'Паста', other_main: 'Другое основное', pizza: 'Пицца', burgers: 'Бургеры', sushi: 'Суши', shawarma: 'Шаурма',
-      other_fast: 'Другой фастфуд', breakfast: 'Завтраки', business_lunch: 'Бизнес-ланч', bakery: 'Выпечка',
+      other_fast: 'Другой фастфуд', breakfast: 'Завтраки', bakery: 'Выпечка',
       desserts: 'Десерты', coffee: 'Кофе', tea: 'Чай', soft_drinks: 'Безалкогольные', alcohol: 'Алкоголь' },
-    groups: { main: 'Основные блюда', fast_food: 'Фастфуд', breakfast: 'Завтраки', business_lunch: 'Бизнес-ланч',
+    groups: { main: 'Основные блюда', fast_food: 'Фастфуд', breakfast: 'Завтраки',
       bakery: 'Выпечка', desserts: 'Десерты', starters: 'Закуски', drinks: 'Напитки' },
     subcategory: 'Подкатегория', types_pick: 'Тип (можно несколько)', pick_one_type: 'Выберите хотя бы один тип',
     lunch: 'Бизнес-ланч', lunch_q: 'Есть бизнес-ланч?', yes: 'Да', no: 'Нет', unknown: 'Неизвестно',
@@ -177,7 +177,6 @@
     main: ['soups', 'salads', 'meat', 'fish', 'pelmeni', 'pasta', 'other_main'],
     fast_food: ['pizza', 'burgers', 'sushi', 'shawarma', 'other_fast'],
     breakfast: [],
-    business_lunch: [],
     bakery: [],
     desserts: [],
     starters: [], // shown as "Snacks" / "Закуски"; key kept so existing dishes and the backend stay valid
@@ -185,7 +184,8 @@
   };
   const GROUP_OF = {};
   Object.entries(CAT_TREE).forEach(([g, subs]) => { if (subs.length) subs.forEach(s => { GROUP_OF[s] = g; }); else GROUP_OF[g] = g; });
-  const LEGACY = { dumplings: 'pelmeni', asian: 'other_main', street_food: 'other_fast', drinks: 'soft_drinks', other: 'other_main' };
+  // business_lunch was a category; now it is a flag on the dish (Dishes.lunch), so leftovers become "Other main"
+  const LEGACY = { dumplings: 'pelmeni', asian: 'other_main', street_food: 'other_fast', drinks: 'soft_drinks', other: 'other_main', business_lunch: 'other_main' };
   const normCat = k => { k = LEGACY[k] || k; return GROUP_OF[k] ? k : 'other_main'; };
 
   const dicts = { en, ru };

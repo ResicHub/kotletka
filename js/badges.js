@@ -2,7 +2,7 @@
 // Edit freely. `test(s)` gets the user's stats:
 //   s.reviews, s.avg (average rating), s.photos, s.places (different places reviewed), s.cat.<category key>, s.group.<group key>,
 //   s.low (ratings 1–2; old 0 ratings count too), s.perfect (10/10), s.minRating, s.avg, s.night (written 23:00–04:59), s.longest (longest comment),
-//   s.lunch (business lunch dishes: the category or the flag), s.firsts (dishes this user reviewed first), s.short (reviews with a comment under 15 characters), s.placesAdded, s.hearts, s.clowns (reactions received on dish and establishment reviews),
+//   s.lunch (dishes marked "Part of the business lunch"), s.firsts (dishes this user reviewed first), s.short (reviews with a comment under 15 characters), s.placesAdded, s.hearts, s.clowns (reactions received on dish and establishment reviews),
 //   s.placeReviews (establishment reviews), s.placeLow (establishments rated 1–2), s.promos (promotions added),
 //   s.maxAtOnePlace (most dishes reviewed at one establishment), s.fullPicture (establishments reviewed together with 3+ of their dishes)
 // `c` = the two colours of the badge tile.

@@ -12,7 +12,7 @@
     stack: [{ view: 'map' }],
     placesQuery: '', placesType: '', placesLimit: 60,
     mapOnlyReviewed: false, topMode: 'top', topCat: { g: '', s: '' },
-    dishQuery: '', dishCat: { g: '', s: '' }, placesLunch: false, placesOpen: false,
+    dishQuery: '', dishCat: { g: '', s: '' }, placesLunch: false,
     dishSort: 'rating', topSort: 'rating', placesSort: 'reviews', // 'rating' | 'reviews'
     loaded: false, offline: false, loading: 0,
   };
@@ -568,8 +568,7 @@
   // ----- Places list -----
   function filteredPlaces() {
     const q = S.placesQuery.trim().toLowerCase().replace(/ё/g, 'е');
-    let list = S.db.places.filter(p => (!S.placesType || placeTypes(p).includes(S.placesType)) && (!S.placesLunch || hasLunch(p))
-      && (!S.placesOpen || isOpenNow(p) === true));
+    let list = S.db.places.filter(p => (!S.placesType || placeTypes(p).includes(S.placesType)) && (!S.placesLunch || hasLunch(p)));
     if (q) {
       list = list.filter(p => {
         const hay = (p.name + ' ' + (p.address || '') + ' ' +
@@ -622,8 +621,7 @@
   }
   function viewPlaces() {
     const usedTypes = I18N.TYPES.filter(ty => S.db.places.some(p => placeTypes(p).includes(ty)));
-    const lunchChip = `<button class="chip ${S.placesOpen ? 'on' : ''}" data-act="places-open">${icon('clock')} ${t('open_now')}</button>
-      <button class="chip ${S.placesLunch ? 'on' : ''}" data-act="places-lunch">${icon('lunch')} ${t('has_lunch')}</button><span class="chip-sep"></span>`;
+    const lunchChip = `<button class="chip ${S.placesLunch ? 'on' : ''}" data-act="places-lunch">${icon('lunch')} ${t('has_lunch')}</button><span class="chip-sep"></span>`;
     return `<div class="pad">
       <div class="search">${icon('search')}<input id="places-q" type="search" placeholder="${t('search_places')}" value="${esc(S.placesQuery)}"></div>
       ${chips(usedTypes, S.placesType, 'places-type', I18N.type, lunchChip)}
@@ -633,8 +631,8 @@
   }
 
   // ----- Place -----
-  // Part of a business lunch: the "Business lunch" flag (any category) or the old "Business lunch" category
-  function isLunchDish(d) { return !!d.lunch || I18N.normCat(d.category) === 'business_lunch'; }
+  // Part of a business lunch (the flag; the old "Business lunch" category is turned into the flag by the backend)
+  function isLunchDish(d) { return !!d.lunch; }
   const lunchDishTag = d => d.lunch ? ` <span class="lunch-tag">· ${t('has_lunch')}</span>` : '';
   // A dish shows its own photo; if it has none, the newest photo from its reviews.
   function dishPhoto(d) {
@@ -1061,12 +1059,13 @@
     const edit = !!dish; dish = dish || { name: '', description: '', category: presetCat || '', price: '' };
     const cat0 = dish.category ? I18N.normCat(dish.category) : '';
     const group0 = cat0 ? I18N.groupOf(cat0) : '';
-    const subOptions = g => `<option value="">—</option>` + (I18N.CAT_TREE[g] || []).map(k =>
-      `<option value="${k}" ${k === cat0 ? 'selected' : ''}>${esc(I18N.cat(k))}</option>`).join('');
+    // <optgroup label> shows the field name at the top of the phone's opened list
+    const subOptions = g => `<option value="" disabled ${cat0 && I18N.groupOf(cat0) === g ? '' : 'selected'}>—</option><optgroup label="${esc(t('subcategory'))}">` +
+      (I18N.CAT_TREE[g] || []).map(k => `<option value="${k}" ${k === cat0 ? 'selected' : ''}>${esc(I18N.cat(k))}</option>`).join('') + `</optgroup>`;
     openSheet(edit ? t('edit') : t('add_dish'), `<form class="form" id="f-dish">
       <label>${t('name')}<input name="name" required maxlength="80" value="${esc(dish.name)}"></label>
-      <label>${t('category')}<select name="group" required><option value="">—</option>${I18N.GROUPS.map(g =>
-        `<option value="${g}" ${g === group0 ? 'selected' : ''}>${esc(I18N.group(g))}</option>`).join('')}</select></label>
+      <label>${t('category')}<select name="group" required><option value="" disabled ${group0 ? '' : 'selected'}>—</option><optgroup label="${esc(t('category'))}">${I18N.GROUPS.map(g =>
+        `<option value="${g}" ${g === group0 ? 'selected' : ''}>${esc(I18N.group(g))}</option>`).join('')}</optgroup></select></label>
       <label class="sub-wrap" ${group0 && I18N.CAT_TREE[group0].length ? '' : 'hidden'}>${t('subcategory')}<select name="sub">${subOptions(group0)}</select></label>
       <label class="check"><input type="checkbox" name="lunch" ${dish.lunch ? 'checked' : ''}> ${icon('lunch')} ${t('dish_lunch')}</label>
       <label>${t('price')}, ${CFG.CURRENCY} <span class="muted">(${t('optional')})</span><input name="price" type="number" inputmode="numeric" min="0" step="1" value="${dish.price == null ? '' : esc(dish.price)}"></label>
@@ -1089,6 +1088,8 @@
       gSel.addEventListener('change', () => {
         const hasSubs = (I18N.CAT_TREE[gSel.value] || []).length > 0;
         sSel.innerHTML = subOptions(gSel.value); subWrap.hidden = !hasSubs; sSel.required = hasSubs;
+        // open the subcategory list right away (saves a tap); browsers without showPicker just get the focus
+        if (hasSubs) { sSel.focus(); try { sSel.showPicker(); } catch (err) { /* not supported */ } }
       });
       sSel.required = !subWrap.hidden;
       f.addEventListener('submit', async e => {
@@ -1378,7 +1379,6 @@
     'signin-redirect': () => API.signInRedirect(API.user && API.user.email),
     'badge': el => badgeSheet(el.dataset.id, el.dataset.has === '1'),
     'edit-hours': async el => { const id = el.dataset.id; if (await requireLogin(() => hoursForm(IX.place[id]))) hoursForm(IX.place[id]); },
-    'places-open': () => { S.placesOpen = !S.placesOpen; S.placesLimit = 60; render(); },
     'add-dish-photo': async el => {
       const id = el.dataset.id;
       if (await requireLogin(() => IX.dish[id] && dishPhotoForm(IX.dish[id]))) dishPhotoForm(IX.dish[id]);
