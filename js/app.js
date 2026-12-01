@@ -747,6 +747,8 @@
     const isPlace = !r.dish_id;
     const d = IX.dish[r.dish_id]; const p = IX.place[r.place_id];
     const canDelete = mine || API.isAdmin;
+    // In the feed, a review without its own photo shows the dish photo (marked as such)
+    const fallback = withContext && d && !r.photo_id ? dishPhoto(d) : '';
     const edited = r.updated_at && r.created_at && (new Date(r.updated_at) - new Date(r.created_at) > 60000);
     const re = IX.react[r.id] || { heart: 0, clown: 0, mine: {} };
     const reactBtn = (kind, emoji) => `<button class="react ${re.mine[kind] ? 'on' : ''}" ${mine ? 'disabled' : ''}
@@ -761,7 +763,9 @@
       ${withContext && d ? `<button class="ctx" data-act="open-dish" data-id="${esc(d.id)}">${esc(d.name)} <span class="muted">${t('at_place')} ${esc(p ? p.name : '')}</span></button>` : ''}
       ${withContext && isPlace && p ? `<button class="ctx" data-act="open-place-reviews" data-id="${esc(p.id)}">${icon('pin')} ${esc(p.name)} <span class="muted">· ${t('place_review')}</span></button>` : ''}
       ${r.comment ? `<p class="review-text">${esc(r.comment)}</p>` : ''}
-      ${r.photo_id ? `<img class="review-photo" loading="lazy" src="${esc(API.photoUrl(r.photo_id, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(r.photo_id, 1600))}" alt="">` : ''}
+      ${r.photo_id ? `<img class="review-photo" loading="lazy" src="${esc(API.photoUrl(r.photo_id, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(r.photo_id, 1600))}" alt="">`
+        : fallback ? `<figure class="review-photo-fb"><img class="review-photo" loading="lazy" src="${esc(API.photoUrl(fallback, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(fallback, 1600))}" alt="">
+          <figcaption class="muted small">${t('photo_from_dish')}</figcaption></figure>` : ''}
       <div class="review-foot">
         ${reactBtn('heart', '❤️')}${reactBtn('clown', '🤡')}
         <span class="grow"></span>
