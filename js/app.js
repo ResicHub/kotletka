@@ -13,7 +13,7 @@
     placesQuery: '', placesType: '', placesLimit: 60,
     mapOnlyReviewed: false, topMode: 'top', topCat: { g: '', s: '' },
     dishQuery: '', dishCat: { g: '', s: '' }, placesLunch: false, placesOpen: false,
-    dishSort: 'rating', topSort: 'rating', // 'rating' | 'reviews'
+    dishSort: 'rating', topSort: 'rating', placesSort: 'reviews', // 'rating' | 'reviews'
     loaded: false, offline: false, loading: 0,
   };
   let IX = {};
@@ -54,8 +54,9 @@
     db.places.forEach(p => {
       const rs = IX.reviewsByPlace[p.id] || [];
       const prs = IX.placeReviewsByPlace[p.id] || [];
+      const sum = rs.reduce((a, r) => a + (+r.rating), 0);
       IX.placeStat[p.id] = { count: rs.length, dishes: (IX.dishesByPlace[p.id] || []).length,
-        avg: rs.length ? rs.reduce((a, r) => a + (+r.rating), 0) / rs.length : null,
+        avg: rs.length ? sum / rs.length : null, score: (PRIOR * IX.mean + sum) / (PRIOR + rs.length),
         // the establishment's own rating (place reviews)
         pCount: prs.length, pAvg: prs.length ? prs.reduce((a, r) => a + (+r.rating), 0) / prs.length : null };
     });
@@ -235,7 +236,7 @@
     const dark = th === 'dark' || (th === 'auto' && !!darkQuery && darkQuery.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.content = dark ? '#1d1f24' : '#e4572e';
+    if (meta) meta.content = dark ? '#1d1f24' : '#ffffff'; // = --card: phone status/navigation bars match the header and tab bar
   }
   if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
   applyTheme();
@@ -243,6 +244,7 @@
   // ---------------- Navigation ----------------
   const cur = () => S.stack[S.stack.length - 1];
   function go(view, params = {}) {
+    cur().scroll = $('#view').scrollTop; // restored by back()
     S.stack.push({ view, ...params });
     try { history.pushState({ d: S.stack.length }, ''); } catch (e) {}
     render(); window.scrollTo(0, 0); $('#view').scrollTop = 0;
@@ -251,7 +253,7 @@
     // leaving the "move place" map screen (Confirm, Cancel or the Back button) returns to the edit form
     const pm = pickMode && pickMode.place && cur().view === 'map' ? pickMode : null;
     if (pm) pickMode = false;
-    if (S.stack.length > 1) { S.stack.pop(); render(); }
+    if (S.stack.length > 1) { S.stack.pop(); render(); $('#view').scrollTop = cur().scroll || 0; }
     if (pm) placeForm(pm.place, pm.result || pm.prev, pm.draft);
   }
   const goBack = () => { try { history.back(); } catch (e) { back(); } };
@@ -335,6 +337,7 @@
     // establishment reviews, promotions, most dishes reviewed at one place
     const prs = (S.db.place_reviews || []).filter(r => r.user_id === uid);
     s.placeReviews = prs.length;
+    prs.forEach(r => { const re = IX.react[r.id]; if (re) { s.hearts += re.heart; s.clowns += re.clown; } });
     s.placeLow = prs.filter(r => +r.rating <= 2).length;
     s.promos = S.db.places.filter(p => p.promo && p.promo_by === uid).length;
     const perPlace = {}; rs.forEach(r => { perPlace[r.place_id] = (perPlace[r.place_id] || 0) + 1; });
@@ -457,6 +460,10 @@
     const sx = prof.square ? (src.width - cs) / 2 : 0, sy = prof.square ? (src.height - cs) / 2 : 0;
     const sw = prof.square ? cs : src.width, sh = prof.square ? cs : src.height;
     let side = Math.min(prof.maxSide, Math.max(sw, sh));
+    // Already small (fits the size and the resolution): don't shrink or squeeze it again, only re-save it
+    // (that still drops the location data) at a high quality.
+    const small = file.size <= prof.targetKB * 1024 && Math.max(sw, sh) <= prof.maxSide;
+    const qualities = small ? [0.92, 0.85, 0.78, 0.7, 0.62] : [0.85, 0.78, 0.7, 0.62];
     let out = '';
     for (let round = 0; round < 4; round++) {
       const k = side / Math.max(sw, sh);
@@ -466,7 +473,7 @@
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); // transparent PNGs get a white background
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      for (const q of [0.85, 0.78, 0.7, 0.62]) {
+      for (const q of qualities) {
         out = c.toDataURL('image/jpeg', q);
         if (dataUrlKB(out) <= prof.targetKB) break;
       }
@@ -474,7 +481,7 @@
       side = Math.round(side * 0.8); // still too big: make it smaller and try again
     }
     if (src.close) src.close();
-    return { dataUrl: out, beforeKB: Math.round(file.size / 1024), afterKB: dataUrlKB(out) };
+    return { dataUrl: out, beforeKB: Math.round(file.size / 1024), afterKB: dataUrlKB(out), small };
   }
   const fmtKB = kb => kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
 
@@ -538,6 +545,7 @@
     if (c.view === 'user') title = userName(c.id);
     $('#hdr-title').textContent = title || CFG.APP_NAME;
     $('#hdr-back').hidden = S.stack.length < 2;
+    $('#hdr-lang').textContent = I18N.lang.toUpperCase();
     renderBanner();
     // tabs
     const tab = S.stack[0].view;
@@ -568,8 +576,11 @@
         return hay.includes(q);
       });
     }
-    return list.sort((a, b) => (IX.placeStat[b.id].count - IX.placeStat[a.id].count) ||
-      (IX.placeStat[b.id].dishes - IX.placeStat[a.id].dishes) || a.name.localeCompare(b.name));
+    // 'rating' = best dishes first (same weighting as Top dishes; places without reviews go last), 'reviews' = most reviewed first
+    const st = id => IX.placeStat[id];
+    return list.sort(S.placesSort === 'rating'
+      ? (a, b) => ((st(b.id).count > 0) - (st(a.id).count > 0)) || (st(b.id).score - st(a.id).score) || (st(b.id).pCount - st(a.id).pCount) || a.name.localeCompare(b.name)
+      : (a, b) => (st(b.id).count - st(a.id).count) || (st(b.id).pCount - st(a.id).pCount) || (st(b.id).dishes - st(a.id).dishes) || a.name.localeCompare(b.name));
   }
   function placeRow(p) {
     const st = IX.placeStat[p.id];
@@ -611,6 +622,7 @@
     return `<div class="pad">
       <div class="search">${icon('search')}<input id="places-q" type="search" placeholder="${t('search_places')}" value="${esc(S.placesQuery)}"></div>
       ${chips(usedTypes, S.placesType, 'places-type', I18N.type, lunchChip)}
+      ${sortChips(S.placesSort, 'places-sort')}
       </div><div class="list" id="places-list">${placesListHtml()}</div>
       <button class="fab" data-act="add-place-pick">${icon('plus')}<span>${t('add_place')}</span></button>`;
   }
@@ -757,7 +769,7 @@
       <div class="review-head">
         <button class="who-btn" data-act="open-user" data-id="${esc(r.user_id)}">${avatarHtml(r.user_id)}
         <span class="review-who"><span class="who-line"><b>${esc(name)}</b>${mine ? `<span class="tag">${t('you')}</span>` : ''}</span>
-          <span class="item-sub small">${fmtDate(r.created_at)}${edited ? ' · ' + t('edited') : ''}</span></span></button>
+          <span class="item-sub small">${fmtDate(r.created_at)}${edited ? ` · ${t('edited')} ${fmtDate(r.updated_at)}` : ''}</span></span></button>
         <span class="badge ${ratingClass(+r.rating)}">${+r.rating}<small>/10</small></span>
       </div>
       ${withContext && d ? `<button class="ctx" data-act="open-dish" data-id="${esc(d.id)}">${esc(d.name)} <span class="muted">${t('at_place')} ${esc(p ? p.name : '')}</span></button>` : ''}
@@ -832,9 +844,18 @@
         <div class="grow"><div class="item-title">${esc(userName(uid))} ${u.role === 'admin' ? `<span class="tag">${t('admin')}</span>` : ''}</div>
           <div class="stats-row">
             <span>${t('reviews_n', st.reviews)}</span><span>${t('places_n', st.places)}</span>
-            <span><b>${st.hearts}</b> ❤️</span><span><b>${earnedCount(uid)}</b> 🏅</span>
+            <span><b>${st.hearts}</b> ❤️</span><span><b>${st.clowns}</b> 🤡</span><span><b>${earnedCount(uid)}</b> 🏅</span>
           </div></div>
       </div>`;
+  }
+  // Establishments the user added (first 5, then "show all")
+  function addedPlacesHtml(uid) {
+    const list = S.db.places.filter(p => p.created_by === uid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    if (!list.length) return '';
+    const shown = S.showAllAdded === uid ? list : list.slice(0, 5);
+    return `<h3>📍 ${t('added_places')} · ${list.length}</h3>
+      <div class="list compact">${shown.map(placeRow).join('')}</div>
+      ${list.length > shown.length ? `<button class="btn ghost wide more-btn" data-act="show-all-added" data-id="${esc(uid)}">${t('show_more')} (${list.length - shown.length})</button>` : ''}`;
   }
   function viewProfile() {
     const u = API.user;
@@ -862,6 +883,7 @@
           <button class="btn primary sm" data-act="review-from-list" data-id="${esc(d.id)}">${icon('star')} ${t('rate_it')}</button>
           <button class="icon-btn" data-act="wish-remove" data-id="${esc(d.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
       }).join('')}</div>` : `<div class="empty small">${t('wishlist_empty')}</div>`}
+      ${addedPlacesHtml(u.id)}
       ${badgesHead(u.id)}
       ${badgesHtml(u.id, showLockedBadges())}
       ${langs}
@@ -881,6 +903,7 @@
       ${profileHead(c.id, false)}
       ${badgesHead(c.id)}
       ${badgesHtml(c.id, showLockedBadges())}
+      ${addedPlacesHtml(c.id)}
       <h3>${t('reviews_n', rs.length)}</h3>
       <div class="reviews">${rs.length ? rs.map(r => reviewCard(r, true)).join('') : `<div class="empty">${t('nothing_here')}</div>`}</div>
     </div>`;
@@ -891,7 +914,9 @@
   let map, markerLayer, pickMode = false;
   function initMap() {
     if (map) return;
-    map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true })
+    // markers are drawn on a canvas; `tolerance` adds an invisible tap area around them (fingers are less precise than a mouse)
+    const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    map = L.map('map', { zoomControl: false, preferCanvas: true, renderer: L.canvas({ tolerance: coarse ? 14 : 4 }), attributionControl: true })
       .setView(CFG.CITY_CENTER, CFG.CITY_ZOOM);
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
@@ -1086,7 +1111,7 @@
         const r = await optimizeImage(file, profile);
         st.photo = r.dataUrl; st.removePhoto = false;
         prev.src = r.dataUrl; prev.hidden = false; rm.hidden = false;
-        note.textContent = t('optimized', [fmtKB(r.beforeKB), fmtKB(r.afterKB)]);
+        note.textContent = r.small ? t('already_small', fmtKB(r.afterKB)) : t('optimized', [fmtKB(r.beforeKB), fmtKB(r.afterKB)]);
       } catch (err) { note.hidden = true; toast(t('bad_image'), true); }
       st.busy = false;
     });
@@ -1328,6 +1353,8 @@
     'edit-lunch': async el => { const id = el.dataset.id; if (await requireLogin(() => lunchForm(IX.place[id]))) lunchForm(IX.place[id]); },
     'top-mode': el => { S.topMode = el.dataset.v; render(); },
     'top-sort': el => { S.topSort = el.dataset.v; render(); },
+    'show-all-added': el => { S.showAllAdded = el.dataset.id; render(); },
+    'places-sort': el => { S.placesSort = el.dataset.v; S.placesLimit = 60; render(); },
     'dish-sort': el => { S.dishSort = el.dataset.v; render(); },
     'place-tab': el => { cur().tab = el.dataset.v; render(); },
     'open-place-reviews': el => go('place', { id: el.dataset.id, tab: 'reviews' }),
@@ -1418,6 +1445,7 @@
     });
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); });
     $('#hdr-back').addEventListener('click', goBack);
+    $('#hdr-lang').addEventListener('click', () => { I18N.setLang(I18N.lang === 'ru' ? 'en' : 'ru'); render(); refreshMarkers(); });
     $('#hdr-refresh').addEventListener('click', async e => {
       const b = e.currentTarget; b.classList.add('spin'); await loadData(true); b.classList.remove('spin');
     });

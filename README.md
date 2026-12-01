@@ -23,12 +23,13 @@ Google blocks sign-in inside in-app browsers.
 - **Add places and dishes** that are missing. Duplicates (the same place nearby, the same dish in one place) are refused.
 - **Top dishes:** the best-rated dishes in the city. A dish with one 10/10 doesn't beat a dish with ten 9/10s.
 - **Filters:** dish category and subcategory, "Open now", "Business lunch".
+  Establishments and dishes can be sorted by rating or by the number of reviews.
 - **Business lunch:** every place has a block with yes / no / unknown, hours and a menu (text or a photo). Anyone can update it.
 - **Opening hours:** anyone can set them; places show "Open now" or "Closed".
 - **Want to try:** tap 🔖 on a dish or on a friend's review to save it to your list (in Profile).
   Tap **Rate** there when you've tried it.
 - **Reactions:** ❤️ (useful) or 🤡 on other people's reviews. Tap again to remove.
-- **Profiles:** tap a name or avatar to see that person's stats, badges and reviews.
+- **Profiles:** tap a name or avatar to see that person's stats (❤️ and 🤡 received), badges, added establishments and reviews.
   Tap your own avatar to upload a photo.
 - **Badges:** 20 hidden badges for what you do in the app. You see one only after you earn it, with a little celebration.
 
@@ -39,8 +40,9 @@ Breakfast · Business lunch · Bakery · Desserts · Snacks · Drinks (coffee, t
 
 ## Good to know
 
+- Reviews show when they were written and, if edited, when.
 - Saving takes 1–2 seconds. Reading is cached, so the app opens instantly, even offline.
   Tap the refresh button to load the newest reviews.
-- Photos are shrunk before upload and location data is removed from them.
+- Photos are shrunk before upload (already small ones keep their quality) and location data is removed from them.
   Anyone who has a photo's link can view it.
 - Something wrong (a typo, a duplicate place, a rude review)? Tell the moderator: they can fix or remove anything.
