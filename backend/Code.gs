@@ -88,7 +88,8 @@ const ACTIONS = {
   getAll(req) {
     let me = null;
     if (req.token) { try { me = auth_(req); } catch (e) { /* expired token: public data only */ } }
-    const users = readAll_('Users').map(u => ({ id: u.id, name: u.name, role: u.role, avatar_id: u.avatar_id || '' }));
+    // created_at: the app shows "X joined Kotletka" on the Wall
+    const users = readAll_('Users').map(u => ({ id: u.id, name: u.name, role: u.role, avatar_id: u.avatar_id || '', created_at: u.created_at || '' }));
     return {
       places: readAll_('Places').map(cleanPlace_),
       dishes: readAll_('Dishes').map(cleanDish_),

@@ -23,6 +23,7 @@ Google blocks sign-in inside in-app browsers.
 - **Add places and dishes** that are missing. When you add a dish you can write your review in the same form; its photo goes to the review too.
   Business lunch dishes are not a separate category: mark a dish "Part of the business lunch" and keep its real category (soup, salad…).
   Duplicates (the same place nearby, the same dish in one place) are refused.
+- **The Wall** (Top tab): the newest dish and establishment reviews, and who has just joined Kotletka.
 - **Top dishes:** the best-rated dishes in the city. A dish with one 10/10 doesn't beat a dish with ten 9/10s.
 - **Filters:** dish category and subcategory, "Business lunch".
   Establishments and dishes can be sorted by rating or by the number of reviews.

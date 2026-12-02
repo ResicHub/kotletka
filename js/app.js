@@ -11,7 +11,7 @@
     db: { places: [], dishes: [], reviews: [], place_reviews: [], users: [], reactions: [], wishlist: [] },
     stack: [{ view: 'map' }],
     placesQuery: '', placesType: '', placesLimit: 60,
-    mapOnlyReviewed: false, topMode: 'top', topCat: { g: '', s: '' },
+    mapOnlyReviewed: false, topMode: 'wall', topCat: { g: '', s: '' },
     dishQuery: '', dishCat: { g: '', s: '' }, placesLunch: false,
     dishSort: 'rating', topSort: 'rating', placesSort: 'reviews', // 'rating' | 'reviews'
     loaded: false, offline: false, loading: 0,
@@ -826,13 +826,24 @@
   // ----- Top -----
   const allReviews = () => S.db.reviews.concat(S.db.place_reviews || []);
   const byNewest = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
+  // A "X joined Kotletka" notice on the Wall
+  function joinCard(u) {
+    return `<button class="review join" data-act="open-user" data-id="${esc(u.id)}">${avatarHtml(u.id)}
+      <span class="review-who"><span><b>${esc(userName(u.id))}</b> ${t('joined')}</span>
+      <span class="item-sub small">${t('new_member')} · ${fmtDate(u.created_at)}</span></span></button>`;
+  }
+  // The Wall: newest dish and establishment reviews, plus new members, in one feed
+  function wallHtml() {
+    const when = r => String(r.updated_at || r.created_at);
+    const items = allReviews().map(r => ({ at: when(r), html: () => reviewCard(r, true) }))
+      .concat(S.db.users.filter(u => u.created_at).map(u => ({ at: String(u.created_at), html: () => joinCard(u) })))
+      .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
+    return `<div class="reviews">${items.length ? items.map(x => x.html()).join('') : `<div class="empty">${t('nothing_here')}</div>`}</div>`;
+  }
   function viewTop() {
-    const seg = `<div class="seg"><button class="${S.topMode === 'top' ? 'on' : ''}" data-act="top-mode" data-v="top">${t('top_dishes')}</button>
-      <button class="${S.topMode === 'latest' ? 'on' : ''}" data-act="top-mode" data-v="latest">${t('latest_reviews')}</button></div>`;
-    if (S.topMode === 'latest') {
-      const list = allReviews().sort((a, b) => String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at))).slice(0, 40);
-      return `<div class="pad">${seg}<div class="reviews">${list.length ? list.map(r => reviewCard(r, true)).join('') : `<div class="empty">${t('nothing_here')}</div>`}</div></div>`;
-    }
+    const seg = `<div class="seg"><button class="${S.topMode === 'wall' ? 'on' : ''}" data-act="top-mode" data-v="wall">${t('latest_reviews')}</button>
+      <button class="${S.topMode === 'top' ? 'on' : ''}" data-act="top-mode" data-v="top">${t('top_dishes')}</button></div>`;
+    if (S.topMode === 'wall') return `<div class="pad">${seg}${wallHtml()}</div>`;
     const rated = S.db.dishes.filter(d => IX.dishStat[d.id].count);
     const list = sortDishes(rated.filter(d => catMatch(d, S.topCat)), S.topSort).slice(0, 50);
     return `<div class="pad">${seg}${catFilter(rated, S.topCat, 'top')}${sortChips(S.topSort, 'top-sort')}
