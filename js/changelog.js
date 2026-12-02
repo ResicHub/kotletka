@@ -22,6 +22,7 @@ window.CHANGELOG = [
         'The review form shows a clear “Photo (optional)” field',
         'Tap the friendly message at the top to close it',
         'The language is switched only with the EN/RU button at the top of the screen (no longer in your profile)',
+        'Profile has a new order: theme, What’s new and About the author come right after your name, then your lists, badges, places and reviews',
       ],
     },
     ru: {
@@ -38,6 +39,7 @@ window.CHANGELOG = [
         'В форме отзыва появилось понятное поле «Фото (необязательно)»',
         'Дружеское сообщение вверху теперь закрывается касанием',
         'Язык переключается только кнопкой EN/RU вверху экрана (в профиле его больше нет)',
+        'Новый порядок в профиле: тема, «Что нового» и «Об авторе» сразу под именем, затем списки, значки, места и отзывы',
       ],
     },
   },

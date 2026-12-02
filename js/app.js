@@ -919,12 +919,12 @@
     // the language is switched with the EN/RU button in the header
     const themeRow = `<div class="lang-row"><span class="muted small">${t('theme')}</span><div class="seg mini">
       ${['auto', 'light', 'dark'].map(v => `<button class="${th === v ? 'on' : ''}" data-act="set-theme" data-v="${v}">${t('theme_' + v)}</button>`).join('')}</div></div>`;
-    const foot = `<div class="list compact info-links">
+    const info = `<div class="list compact info-links">
         <button class="item" data-act="open-changelog"><span class="item-main item-title">📰 ${t('whats_new')}${changelogUnseen() ? ' <span class="new-dot"></span>' : ''}</span>${icon('back')}</button>
-        <button class="item" data-act="open-about"><span class="item-main item-title">👋 ${t('about_author')}</span>${icon('back')}</button></div>
-      <p class="muted small center">${t('install_hint')}</p>
+        <button class="item" data-act="open-about"><span class="item-main item-title">👋 ${t('about_author')}</span>${icon('back')}</button></div>`;
+    const foot = `<p class="muted small center">${t('install_hint')}</p>
       <p class="muted small center">Map data © OpenStreetMap contributors</p>`;
-    if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${themeRow}${foot}</div>`;
+    if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${themeRow}${info}${foot}</div>`;
     const mine = allReviews().filter(r => r.user_id === u.id).sort(byNewest);
     const wish = [...IX.wish].map(id => IX.dish[id]).filter(Boolean);
     const visit = [...IX.wishPlace].map(id => IX.place[id]).filter(Boolean);
@@ -932,6 +932,13 @@
       ${profileHead(u.id, true)}
       <div class="row-btns"><button class="btn ghost" data-act="edit-name">${icon('edit')} ${t('change_name')}</button>
       <button class="btn ghost" data-act="sign-out">${t('sign_out')}</button></div>
+      ${themeRow}
+      ${API.isModerator ? `<h3>${t('mod_tools')}</h3>
+      <div class="lang-row"><span class="muted small">${t('user_mode')}</span><div class="seg mini">
+        <button class="${API.userMode ? '' : 'on'}" data-act="set-user-mode" data-v="0">${t('admin')}</button>
+        <button class="${API.userMode ? 'on' : ''}" data-act="set-user-mode" data-v="1">${t('user_role')}</button></div></div>
+      <div class="row-btns left"><button class="btn ghost sm" data-act="reset-motive">${t('reset_motive')}</button></div>` : ''}
+      ${info}
       <h3>🔖 ${t('wishlist')}</h3>
       ${wish.length || visit.length ? `<div class="list compact">${wish.map(d => {
         const p = IX.place[d.place_id] || {}; const st = IX.dishStat[d.id];
@@ -948,15 +955,9 @@
           <button class="btn primary sm" data-act="edit-place-review" data-id="${esc(p.id)}">${icon('star')} ${t('rate_it')}</button>
           <button class="icon-btn" data-act="visit-remove" data-id="${esc(p.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
       })).join('')}</div>` : `<div class="empty small">${t('wishlist_empty')}</div>`}
-      ${addedPlacesHtml(u.id)}
       ${badgesHead(u.id)}
       ${badgesHtml(u.id, showLockedBadges())}
-      ${themeRow}
-      ${API.isModerator ? `<h3>${t('mod_tools')}</h3>
-      <div class="lang-row"><span class="muted small">${t('user_mode')}</span><div class="seg mini">
-        <button class="${API.userMode ? '' : 'on'}" data-act="set-user-mode" data-v="0">${t('admin')}</button>
-        <button class="${API.userMode ? 'on' : ''}" data-act="set-user-mode" data-v="1">${t('user_role')}</button></div></div>
-      <div class="row-btns left"><button class="btn ghost sm" data-act="reset-motive">${t('reset_motive')}</button></div>` : ''}
+      ${addedPlacesHtml(u.id)}
       <h3>${t('my_reviews')}</h3>
       <div class="reviews">${mine.length ? mine.map(r => reviewCard(r, true)).join('') : `<div class="empty">${t('nothing_here')}</div>`}</div>
       ${foot}</div>`;

@@ -385,7 +385,7 @@ img.avatar { object-fit: cover; padding: 0; }
 .mph-note { margin-bottom: 8px; }
 
 /* What's new / About */
-.info-links { margin-top: 18px; }
+.info-links { margin: 18px 0 6px; }
 .info-links .item .ic { transform: rotate(180deg); color: var(--muted); width: 16px; height: 16px; }
 .new-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); vertical-align: 2px; margin-left: 4px; }
 .cl-date { font-size: 17px; margin: 0 0 8px; }
