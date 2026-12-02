@@ -20,6 +20,7 @@ window.CHANGELOG = [
         'The Wall comes first in the Top tab; “Latest reviews” is now called “The Wall”',
         'When you add a dish together with your review, the photo is saved once: your review shows the dish photo',
         'The review form shows a clear “Photo (optional)” field',
+        'Tap the friendly message at the top to close it',
       ],
     },
     ru: {
@@ -34,6 +35,7 @@ window.CHANGELOG = [
         'Стена теперь первая во вкладке «Топ»; «Новые отзывы» теперь называются «Стена»',
         'Если добавить блюдо вместе с отзывом, фото сохраняется один раз: в отзыве показывается фото блюда',
         'В форме отзыва появилось понятное поле «Фото (необязательно)»',
+        'Дружеское сообщение вверху теперь закрывается касанием',
       ],
     },
   },

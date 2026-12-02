@@ -204,18 +204,22 @@
     try { localStorage.setItem('motive_last_at', String(Date.now())); localStorage.setItem('motive_last_text', msg.text); } catch (e) {}
     showMotive(msg, M.SHOW_SECONDS);
   }
-  // Fades in, stays for `seconds`, fades out. Not clickable: taps go through to the app underneath.
+  // Fades in, stays for `seconds`, fades out. A tap closes it right away.
   function showMotive(msg, seconds) {
     const el = document.createElement('div');
     el.className = 'motive';
     el.setAttribute('role', 'status');
     el.innerHTML = `<div class="motive-text">${esc(msg.text)}</div>`;
     document.body.appendChild(el);
-    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
-    motiveTimer = setTimeout(() => {
+    const hide = () => {
+      clearTimeout(motiveTimer);
+      if (!el.classList.contains('show')) return;
       el.classList.remove('show');
       setTimeout(() => el.remove(), 800);
-    }, 700 + seconds * 1000);
+    };
+    el.addEventListener('click', hide);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+    motiveTimer = setTimeout(hide, 700 + seconds * 1000);
   }
 
   function upsert(list, obj) {

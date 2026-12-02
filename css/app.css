@@ -260,7 +260,7 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--lo); }
 
-/* Friendly message at the top: fades in, stays, fades out */
+/* Friendly message at the top: fades in, stays, fades out; a tap closes it */
 .motive {
   position: fixed; left: 50%; top: calc(64px + var(--safe-t)); z-index: 1800;
   width: min(520px, calc(100vw - 20px)); transform: translate(-50%, -10px); opacity: 0;
@@ -269,7 +269,7 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
   pointer-events: none;
   transition: opacity .7s ease, transform .7s ease;
 }
-.motive.show { transform: translate(-50%, 0); opacity: 1; }
+.motive.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; cursor: pointer; }
 .motive-text { font-size: 15px; line-height: 1.35; }
 
 /* Avatars & profiles */
