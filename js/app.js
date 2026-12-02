@@ -8,7 +8,7 @@
 
   // ---------------- State ----------------
   const S = {
-    db: { places: [], dishes: [], reviews: [], place_reviews: [], users: [], reactions: [], wishlist: [] },
+    db: { places: [], dishes: [], reviews: [], place_reviews: [], users: [], reactions: [], wishlist: [], wish_places: [] },
     stack: [{ view: 'map' }],
     placesQuery: '', placesType: '', placesLimit: 60,
     mapOnlyReviewed: false, topMode: 'wall', topCat: { g: '', s: '' },
@@ -40,6 +40,7 @@
       if (x.user_id === me) o.mine[x.kind] = true;
     });
     IX.wish = new Set(db.wishlist || []);
+    IX.wishPlace = new Set(db.wish_places || []);
     IX.statsCache = {};
     const all = db.reviews.map(r => +r.rating);
     IX.mean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 7;
@@ -68,7 +69,7 @@
     try {
       const data = await API.call('getAll');
       data.users = (data.users || []).filter((u, i, all) => all.findIndex(x => x.id === u.id) === i); // one person = one entry
-      data.reactions = data.reactions || []; data.wishlist = data.wishlist || []; data.place_reviews = data.place_reviews || [];
+      data.reactions = data.reactions || []; data.wishlist = data.wishlist || []; data.wish_places = data.wish_places || []; data.place_reviews = data.place_reviews || [];
       if (!API.user) delete data.badges_shown;
       S.db = data; S.offline = false; S.loaded = true;
       API.store.set('cache_db', data);
@@ -312,6 +313,13 @@
     const on = IX.wish.has(dishId);
     return `<button class="btn ${small ? 'sm wish-sm' : 'sm'} ghost wish ${on ? 'on' : ''}" data-act="wish-toggle" data-id="${esc(dishId)}">${on ? '🔖 ' + t('in_wishlist') : '🔖 ' + t('want_to_try')}</button>`;
   }
+  // "Want to visit": hidden once you have reviewed the establishment itself
+  const iReviewedPlace = placeId => !!API.user && (IX.placeReviewsByPlace[placeId] || []).some(r => r.user_id === API.user.id);
+  function visitBtn(placeId, small) {
+    if (iReviewedPlace(placeId)) return '';
+    const on = IX.wishPlace.has(placeId);
+    return `<button class="btn ${small ? 'sm wish-sm' : 'sm'} ghost wish ${on ? 'on' : ''}" data-act="visit-toggle" data-id="${esc(placeId)}">📍 ${on ? t('in_wishlist') : t('want_to_visit')}</button>`;
+  }
   // Stats for badges (see js/badges.js)
   function userStats(uid) {
     if (IX.statsCache[uid]) return IX.statsCache[uid];
@@ -523,7 +531,7 @@
   API.onAuth(u => {
     if (u && $('.sheet-wrap')) closeSheet();
     if (u) toast((I18N.lang === 'ru' ? 'Привет, ' : 'Hi, ') + u.name);
-    if (!u) { S.db.wishlist = []; delete S.db.badges_shown; }
+    if (!u) { S.db.wishlist = []; S.db.wish_places = []; delete S.db.badges_shown; }
     buildIndexes(); render();
     if (u) loadData(); // fetch the personal "Want to try" list
     if (u && afterLogin) { const fn = afterLogin; afterLogin = null; setTimeout(fn, 250); }
@@ -714,6 +722,7 @@
         <div class="item-sub small">${t('place_rating')}: ${st.pCount ? t('reviews_n', st.pCount) : t('no_ratings')}
           · ${t('dishes_avg')}: ${st.count ? `<b>${st.avg.toFixed(1)}</b> (${t('reviews_n', st.count)})` : '—'}</div>
         <div class="row-btns left">
+          ${visitBtn(p.id)}
           <button class="btn ghost sm" data-act="show-on-map" data-id="${esc(p.id)}">${icon('map')} ${t('tab_map')}</button>
           ${photos.length < MAX_PLACE_PHOTOS ? `<button class="btn ghost sm" data-act="add-place-photo" data-id="${esc(p.id)}">${icon('camera')} ${t('add_place_photo')}</button>` : ''}
           ${canEdit(p) ? `<button class="btn ghost sm" data-act="edit-place" data-id="${esc(p.id)}">${icon('edit')} ${t('edit')}</button>` : ''}
@@ -810,6 +819,7 @@
         ${reactBtn('heart', '❤️')}${reactBtn('clown', '🤡')}
         <span class="grow"></span>
         ${withContext && !mine && d ? wishBtn(d.id, true) : ''}
+        ${withContext && !mine && isPlace && p ? visitBtn(p.id, true) : ''}
         ${!withContext && mine ? `<button class="btn ghost sm" data-act="${isPlace ? 'edit-place-review' : 'edit-review'}" data-id="${esc(isPlace ? r.place_id : r.dish_id)}">${icon('edit')} ${t('edit')}</button>` : ''}
         ${!withContext && canDelete ? `<button class="btn ghost sm danger-text" data-act="${isPlace ? 'delete-place-review' : 'delete-review'}" data-id="${esc(r.id)}" aria-label="${t('delete')}">${icon('trash')}</button>` : ''}
       </div>
@@ -909,19 +919,27 @@
     if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${langs}${foot}</div>`;
     const mine = allReviews().filter(r => r.user_id === u.id).sort(byNewest);
     const wish = [...IX.wish].map(id => IX.dish[id]).filter(Boolean);
+    const visit = [...IX.wishPlace].map(id => IX.place[id]).filter(Boolean);
     return `<div class="pad">
       ${profileHead(u.id, true)}
       <div class="row-btns"><button class="btn ghost" data-act="edit-name">${icon('edit')} ${t('change_name')}</button>
       <button class="btn ghost" data-act="sign-out">${t('sign_out')}</button></div>
       <h3>🔖 ${t('wishlist')}</h3>
-      ${wish.length ? `<div class="list compact">${wish.map(d => {
+      ${wish.length || visit.length ? `<div class="list compact">${wish.map(d => {
         const p = IX.place[d.place_id] || {}; const st = IX.dishStat[d.id];
         return `<div class="item wish-item"><button class="item-main link-like" data-act="open-dish" data-id="${esc(d.id)}">
             <div class="item-title">${esc(d.name)}</div><div class="item-sub">${esc(p.name || '')}${priceHtml(d.price)}</div></button>
           ${badge(st.avg, st.count)}
           <button class="btn primary sm" data-act="review-from-list" data-id="${esc(d.id)}">${icon('star')} ${t('rate_it')}</button>
           <button class="icon-btn" data-act="wish-remove" data-id="${esc(d.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
-      }).join('')}</div>` : `<div class="empty small">${t('wishlist_empty')}</div>`}
+      }).concat(visit.map(p => {
+        const st = IX.placeStat[p.id];
+        return `<div class="item wish-item"><button class="item-main link-like" data-act="open-place" data-id="${esc(p.id)}">
+            <div class="item-title">📍 ${esc(p.name)}</div><div class="item-sub">${esc(I18N.types(placeTypes(p)))}${p.address ? ' · ' + esc(p.address) : ''}</div></button>
+          ${badge(st.pAvg, st.pCount)}
+          <button class="btn primary sm" data-act="edit-place-review" data-id="${esc(p.id)}">${icon('star')} ${t('rate_it')}</button>
+          <button class="icon-btn" data-act="visit-remove" data-id="${esc(p.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
+      })).join('')}</div>` : `<div class="empty small">${t('wishlist_empty')}</div>`}
       ${addedPlacesHtml(u.id)}
       ${badgesHead(u.id)}
       ${badgesHtml(u.id, showLockedBadges())}
@@ -1275,7 +1293,10 @@
     ratingForm(existing, `${esc(place.name)} <span class="muted">· ${t('place_review_hint')}</span>`,
       (rating, comment, ph) => API.call('savePlaceReview', { review: {
         place_id: place.id, rating, comment, photo: ph.photo, removePhoto: ph.removePhoto } }),
-      res => upsert('place_reviews', res));
+      res => {
+        upsert('place_reviews', res);
+        S.db.wish_places = (S.db.wish_places || []).filter(x => x !== res.place_id); // visited it → off the list
+      });
   }
   // 1–10 stars (used by the review form and by "include my review" in the dish form)
   function starsHtml() {
@@ -1446,6 +1467,19 @@
       optimistic(['wishlist'], () => { S.db.wishlist = S.db.wishlist.filter(x => x !== id); },
         () => API.call('wishToggle', { dish_id: id, on: false }));
     },
+    'visit-toggle': async el => {
+      const id = el.dataset.id;
+      if (!(await requireLogin())) return;
+      const on = !IX.wishPlace.has(id);
+      toast(on ? t('added_visit') : t('removed_wishlist'));
+      optimistic(['wish_places'], () => { S.db.wish_places = S.db.wish_places.filter(x => x !== id); if (on) S.db.wish_places.push(id); },
+        () => API.call('wishToggle', { place_id: id, on }));
+    },
+    'visit-remove': el => {
+      const id = el.dataset.id;
+      optimistic(['wish_places'], () => { S.db.wish_places = S.db.wish_places.filter(x => x !== id); },
+        () => API.call('wishToggle', { place_id: id, on: false }));
+    },
     'review-from-list': el => { const d = IX.dish[el.dataset.id]; if (d) reviewForm(d); },
     'react': async el => {
       if (el.disabled) return;
@@ -1541,6 +1575,7 @@
       S.db.dishes = S.db.dishes.filter(d => d.place_id !== res.id);
       S.db.reviews = S.db.reviews.filter(r => r.place_id !== res.id);
       S.db.place_reviews = S.db.place_reviews.filter(r => r.place_id !== res.id);
+      S.db.wish_places = S.db.wish_places.filter(x => x !== res.id);
       back(); afterChange(); toast(t('deleted'));
     },
     'add-dish': async el => { const id = el.dataset.id; if (await requireLogin(() => dishForm(id))) dishForm(id); },
@@ -1611,7 +1646,7 @@
   function start() {
     API.restore();
     const cached = API.store.get('cache_db', null);
-    if (cached) { delete cached.badges_shown; cached.place_reviews = cached.place_reviews || []; S.db = cached; S.loaded = true; } // badge list only from fresh server data
+    if (cached) { delete cached.badges_shown; cached.place_reviews = cached.place_reviews || []; cached.wish_places = cached.wish_places || []; S.db = cached; S.loaded = true; } // badge list only from fresh server data
     buildIndexes();
     bindEvents();
     render();

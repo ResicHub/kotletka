@@ -33,8 +33,8 @@ const SCHEMA = {
   Reviews: ['id', 'dish_id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
   // reviews of the establishment itself (one per user per place)
   PlaceReviews: ['id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
-  // personal "Want to try" lists (each user sees only their own)
-  Wishlist:  ['id', 'user_id', 'dish_id', 'created_at'],
+  // personal "Want to try" (dish_id) and "Want to visit" (place_id) lists; each user sees only their own
+  Wishlist:  ['id', 'user_id', 'dish_id', 'created_at', 'place_id'],
   // reactions on reviews: kind = 'heart' (useful) or 'clown'
   Reactions: ['id', 'review_id', 'user_id', 'kind', 'created_at'],
 };
@@ -100,7 +100,8 @@ const ACTIONS = {
       place_reviews: readAll_('PlaceReviews').map(cleanPlaceReview_),
       reactions: readAll_('Reactions').map(x => ({ review_id: x.review_id, user_id: x.user_id, kind: x.kind })),
       users,
-      wishlist: me ? readAll_('Wishlist').filter(w => w.user_id === me.id).map(w => w.dish_id) : [],
+      wishlist: me ? readAll_('Wishlist').filter(w => w.user_id === me.id && w.dish_id).map(w => w.dish_id) : [],
+      wish_places: me ? readAll_('Wishlist').filter(w => w.user_id === me.id && w.place_id && !w.dish_id).map(w => w.place_id) : [],
       // only for the signed-in user: null = never checked yet (the app then records the current badges silently)
       badges_shown: me ? (me.badges_shown ? splitBadges_(me.badges_shown) : null) : undefined,
     };
@@ -134,9 +135,20 @@ const ACTIONS = {
     });
   },
 
-  // Add/remove a dish in the user's "Want to try" list. {dish_id, on: true|false}
+  // Add/remove a dish in the user's "Want to try" list {dish_id, on: true|false},
+  // or an establishment in the "Want to visit" list {place_id, on}.
   wishToggle(req) {
     const user = auth_(req);
+    if (req.place_id) return withLock_(() => {
+      const placeId = String(req.place_id);
+      if (!findById_('Places', placeId)) throw new ApiError('place_not_found');
+      deleteWhere_('Wishlist', w => w.user_id === user.id && w.place_id === placeId && !w.dish_id);
+      if (req.on) {
+        if (readAll_('PlaceReviews').some(r => r.place_id === placeId && r.user_id === user.id)) throw new ApiError('already_reviewed_place');
+        appendRow_('Wishlist', { id: newId_(), user_id: user.id, dish_id: '', place_id: placeId, created_at: now_() });
+      }
+      return { place_id: placeId, on: !!req.on };
+    });
     return withLock_(() => {
       const dishId = String(req.dish_id || '');
       if (!findById_('Dishes', dishId)) throw new ApiError('dish_not_found');
@@ -323,7 +335,7 @@ const ACTIONS = {
       readAll_('Dishes').forEach(d => { if (d.place_id === id) dishIds[d.id] = true; });
       deleteReviews_(r => r.place_id === id);
       deleteReviews_(r => r.place_id === id, 'PlaceReviews');
-      deleteWhere_('Wishlist', w => dishIds[w.dish_id]);
+      deleteWhere_('Wishlist', w => dishIds[w.dish_id] || w.place_id === id);
       deleteWhere_('Dishes', d => d.place_id === id, trashPhoto_);
       deleteWhere_('Places', p => p.id === id, p => { trashFile_(p.lunch_photo_id); placePhotoIds_(p).forEach(trashFile_); });
       return { id };
@@ -438,6 +450,8 @@ const ACTIONS = {
       if (r.removePhoto) { trashPhoto_(review); review.photo_id = ''; }
       if (r.photo) { trashPhoto_(review); review.photo_id = savePhoto_(r.photo, 'preview_' + review.id); }
       if (isNew) appendRow_('PlaceReviews', review); else updateRow_('PlaceReviews', review);
+      // visited it → it leaves the "Want to visit" list
+      deleteWhere_('Wishlist', w => w.user_id === user.id && w.place_id === place.id && !w.dish_id);
       return cleanPlaceReview_(review);
     });
   },
@@ -983,7 +997,7 @@ function cleanup_(apply) {
   plan.PlaceReviews = placeReviews.filter(r => keepPlaces[r.place_id] && admins[r.user_id]);
   plan.PlaceReviews.forEach(r => { keptReviewIds[r.id] = true; });
   plan.Reactions = readAll_('Reactions').filter(x => keptReviewIds[x.review_id]);
-  plan.Wishlist = readAll_('Wishlist').filter(w => keepDishes[w.dish_id]);
+  plan.Wishlist = readAll_('Wishlist').filter(w => w.dish_id ? keepDishes[w.dish_id] : keepPlaces[w.place_id]);
   console.log('Moderators: ' + Object.values(admins).join(', '));
   console.log('Places:  keep ' + plan.Places.length + ', delete ' + (places.length - plan.Places.length));
   plan.Places.forEach(p => console.log('   keep place: ' + p.name));

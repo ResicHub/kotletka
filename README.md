@@ -32,8 +32,9 @@ Google blocks sign-in inside in-app browsers.
   on the Wall, a review without one shows the establishment's photos.
 - **Business lunch:** every place has a block with yes / no / unknown, hours and a menu (text or a photo). Anyone can update it.
 - **Opening hours:** anyone can set them; places show "Open now" or "Closed".
-- **Want to try:** tap 🔖 on a dish or on a friend's review to save it to your list (in Profile).
-  Tap **Rate** there when you've tried it.
+- **Want to try / Want to visit:** tap 🔖 on a dish, or 📍 on an establishment, or on a friend's review, to save it
+  to your list (in Profile, dishes and establishments together). Tap **Rate** there when you've tried it.
+  Establishments you have already reviewed don't show the button.
 - **Reactions:** ❤️ (useful) or 🤡 on other people's reviews. Tap again to remove.
 - **Profiles:** tap a name or avatar to see that person's stats (❤️ and 🤡 received), badges, added establishments and reviews.
   Tap your own avatar to upload a photo.
