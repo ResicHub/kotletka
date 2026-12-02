@@ -1,5 +1,5 @@
 /**
- * Kotletka — backend for Google Sheets + Apps Script.
+ * Kotletka - backend for Google Sheets + Apps Script.
  *
  * The Sheet is the database. This script is the API: the web app sends
  * POST requests with JSON {action, token, ...} and gets JSON back.
@@ -86,7 +86,7 @@ class ApiError extends Error {}
 
 // ===== ACTIONS =====
 const ACTIONS = {
-  // Public: whole dataset (small city, small group — one request is fastest).
+  // Public: whole dataset (small city, small group - one request is fastest).
   // With a valid token it also returns the signed-in user's private "Want to try" list.
   getAll(req) {
     let me = null;
@@ -202,7 +202,7 @@ const ACTIONS = {
     });
   },
 
-  // Opening hours — any signed-in user can keep them up to date. {id, open_from, open_to}
+  // Opening hours - any signed-in user can keep them up to date. {id, open_from, open_to}
   updateHours(req) {
     auth_(req);
     return withLock_(() => {
@@ -264,7 +264,7 @@ const ACTIONS = {
     });
   },
 
-  // Promotions — any signed-in user can keep them up to date. {id, promo} (empty = no promotions)
+  // Promotions - any signed-in user can keep them up to date. {id, promo} (empty = no promotions)
   updatePromo(req) {
     const user = auth_(req);
     return withLock_(() => {
@@ -278,7 +278,7 @@ const ACTIONS = {
     });
   },
 
-  // Business lunch info — any signed-in user can keep it up to date.
+  // Business lunch info - any signed-in user can keep it up to date.
   updateLunch(req) {
     auth_(req);
     return withLock_(() => {
@@ -751,7 +751,7 @@ function withLock_(fn) {
   try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 
-// ===== CLEANERS (what the app is allowed to see — no emails) =====
+// ===== CLEANERS (what the app is allowed to see - no emails) =====
 function cleanPlace_(p) {
   return { id: p.id, name: p.name, address: p.address, lat: Number(p.lat), lng: Number(p.lng),
     types: splitTypes_(p.type), created_by: p.created_by, created_at: p.created_at,
@@ -843,7 +843,7 @@ function setup() {
 
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('PHOTO_FOLDER_ID')) {
-    const folder = DriveApp.createFolder('Kotletka — photos');
+    const folder = DriveApp.createFolder('Kotletka - photos');
     props.setProperty('PHOTO_FOLDER_ID', folder.getId());
   }
   // Update dishes saved with old category keys
@@ -967,7 +967,7 @@ function dedupeUsers_() {
 // ===== ONE-TIME CLEANUP =====
 // Keeps only places, dishes and reviews created by moderators (role = admin in the Users tab)
 // and deletes everything else (e.g. places imported from OpenStreetMap, test data).
-// 1) Run cleanupPreview — it only shows what would be deleted.
+// 1) Run cleanupPreview - it only shows what would be deleted.
 // 2) If it looks right, run cleanupKeepOnlyMine.
 function cleanupPreview() { cleanup_(false); }
 function cleanupKeepOnlyMine() { cleanup_(true); }
@@ -1004,7 +1004,7 @@ function cleanup_(apply) {
   console.log('Dishes:  keep ' + plan.Dishes.length + ', delete ' + (dishes.length - plan.Dishes.length));
   plan.Dishes.forEach(d => console.log('   keep dish: ' + d.name));
   console.log('Reviews: keep ' + plan.Reviews.length + ', delete ' + (reviews.length - plan.Reviews.length));
-  if (!apply) { console.log('Preview only — nothing changed. Run cleanupKeepOnlyMine to apply.'); return; }
+  if (!apply) { console.log('Preview only - nothing changed. Run cleanupKeepOnlyMine to apply.'); return; }
 
   withLock_(() => {
     places.filter(p => !keepPlaces[p.id]).forEach(p => { trashFile_(p.lunch_photo_id); placePhotoIds_(p).forEach(trashFile_); });
@@ -1084,7 +1084,7 @@ function duplicateReviewPhotos_(apply) {
 }
 
 // ===== BACKUPS =====
-// A copy of the whole Sheet is saved to the Drive folder "Kotletka — backups"; only the last BACKUP_KEEP copies are kept.
+// A copy of the whole Sheet is saved to the Drive folder "Kotletka - backups"; only the last BACKUP_KEEP copies are kept.
 // Run setupDailyBackup once: it schedules backupNow every night (~3:00) and makes the first copy right away.
 function backupNow() {
   try { if (hasDuplicateUsers_()) withLock_(dedupeUsers_); } catch (e) { console.error(e); } // daily: merge duplicate users
@@ -1092,7 +1092,7 @@ function backupNow() {
   let folder;
   try { folder = DriveApp.getFolderById(props.getProperty('BACKUP_FOLDER_ID')); } catch (e) { folder = null; }
   if (!folder) {
-    folder = DriveApp.createFolder('Kotletka — backups');
+    folder = DriveApp.createFolder('Kotletka - backups');
     props.setProperty('BACKUP_FOLDER_ID', folder.getId());
   }
   const ss = SpreadsheetApp.getActive();
@@ -1117,5 +1117,5 @@ function setupDailyBackup() {
 }
 
 // To restore: open the backup copy in Drive, copy the tabs' data back into the main Sheet
-// (or rename the copy and attach this script to it). Photos are not part of the copy — they stay in the photo folder.
+// (or rename the copy and attach this script to it). Photos are not part of the copy - they stay in the photo folder.
 

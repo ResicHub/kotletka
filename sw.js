@@ -1,9 +1,9 @@
 // Service worker: makes the app installable and opens instantly / offline.
 // Bump VERSION after you change any app file so phones pick up the update.
-const VERSION = 'kotletka-v36';
+const VERSION = 'kotletka-v39';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/config.js', 'js/i18n.js', 'js/messages.js', 'js/badges.js', 'js/api.js', 'js/app.js',
+  'js/config.js', 'js/i18n.js', 'js/messages.js', 'js/badges.js', 'js/changelog.js', 'js/api.js', 'js/app.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'icons/favicon-32.png',
 ];
@@ -20,7 +20,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;            // API calls are POST — never cached here
+  if (e.request.method !== 'GET') return;            // API calls are POST - never cached here
   if (url.origin === location.origin) {
     // app files: network first (fresh after deploys), cache as fallback
     e.respondWith(fetch(e.request).then(res => {

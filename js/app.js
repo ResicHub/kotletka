@@ -1,4 +1,4 @@
-// Kotletka — main UI. Plain JavaScript, no build step.
+// Kotletka - main UI. Plain JavaScript, no build step.
 (function () {
   const CFG = window.APP_CONFIG;
   const { t } = I18N;
@@ -273,7 +273,7 @@
   // ---------------- Small UI helpers ----------------
   function ratingClass(v) { return v == null ? 'r-none' : v >= 7.5 ? 'r-hi' : v >= 5 ? 'r-mid' : 'r-lo'; }
   function badge(avg, count) {
-    if (!count) return `<span class="badge r-none">—</span>`;
+    if (!count) return `<span class="badge r-none">-</span>`;
     return `<span class="badge ${ratingClass(avg)}">${avg.toFixed(1)}</span>`;
   }
   const priceHtml = p => fmtPrice(p) ? ` <span class="price">${fmtPrice(p)}</span>` : '';
@@ -411,7 +411,7 @@
       <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close-sheet" aria-label="${t('close')}">${icon('x')}</button></div>
       <div class="sheet-body">${bodyHtml}</div></div>`;
     // Forms close only with ✕ (a stray tap or a text-selection drag must not lose what was typed).
-    // Other sheets (photo, badge info) also close on a tap on the backdrop — pressed AND released there.
+    // Other sheets (photo, badge info) also close on a tap on the backdrop - pressed AND released there.
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = e.target === wrap; });
     wrap.addEventListener('click', e => { if (e.target === wrap && downOnBackdrop && !wrap.querySelector('form')) closeSheet(); });
@@ -563,6 +563,8 @@
     if (c.view === 'place') title = (IX.place[c.id] || {}).name || '';
     if (c.view === 'dish') title = (IX.dish[c.id] || {}).name || '';
     if (c.view === 'user') title = userName(c.id);
+    if (c.view === 'changelog') title = t('whats_new');
+    if (c.view === 'about') title = t('about_author');
     $('#hdr-title').textContent = title || CFG.APP_NAME;
     $('#hdr-back').hidden = S.stack.length < 2;
     $('#hdr-lang').textContent = I18N.lang.toUpperCase();
@@ -577,7 +579,8 @@
     const v = $('#view');
     if (onMap) { v.innerHTML = ''; renderMapOverlay(); return; }
     if (!S.loaded && !S.db.places.length) { v.innerHTML = `<div class="empty">${t('loading')}</div>`; return; }
-    const fn = { places: viewPlaces, top: viewTop, profile: viewProfile, place: viewPlace, dish: viewDish, user: viewUser }[c.view];
+    const fn = { places: viewPlaces, top: viewTop, profile: viewProfile, place: viewPlace, dish: viewDish, user: viewUser,
+      changelog: viewChangelog, about: viewAbout }[c.view];
     saveChipScroll(v);
     v.innerHTML = fn ? fn(c) : '';
     restoreChipScroll(v);
@@ -720,7 +723,7 @@
         </div>${badge(st.pAvg, st.pCount)}</div>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
         <div class="item-sub small">${t('place_rating')}: ${st.pCount ? t('reviews_n', st.pCount) : t('no_ratings')}
-          · ${t('dishes_avg')}: ${st.count ? `<b>${st.avg.toFixed(1)}</b> (${t('reviews_n', st.count)})` : '—'}</div>
+          · ${t('dishes_avg')}: ${st.count ? `<b>${st.avg.toFixed(1)}</b> (${t('reviews_n', st.count)})` : '-'}</div>
         <div class="row-btns left">
           ${visitBtn(p.id)}
           <button class="btn ghost sm" data-act="show-on-map" data-id="${esc(p.id)}">${icon('map')} ${t('tab_map')}</button>
@@ -914,7 +917,10 @@
       <button class="${I18N.lang === 'ru' ? 'on' : ''}" data-act="set-lang" data-v="ru">RU</button></div></div>
       <div class="lang-row"><span class="muted small">${t('theme')}</span><div class="seg mini">
       ${['auto', 'light', 'dark'].map(v => `<button class="${th === v ? 'on' : ''}" data-act="set-theme" data-v="${v}">${t('theme_' + v)}</button>`).join('')}</div></div>`;
-    const foot = `<p class="muted small center">${t('install_hint')}</p>
+    const foot = `<div class="list compact info-links">
+        <button class="item" data-act="open-changelog"><span class="item-main item-title">📰 ${t('whats_new')}${changelogUnseen() ? ' <span class="new-dot"></span>' : ''}</span>${icon('back')}</button>
+        <button class="item" data-act="open-about"><span class="item-main item-title">👋 ${t('about_author')}</span>${icon('back')}</button></div>
+      <p class="muted small center">${t('install_hint')}</p>
       <p class="muted small center">Map data © OpenStreetMap contributors</p>`;
     if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${langs}${foot}</div>`;
     const mine = allReviews().filter(r => r.user_id === u.id).sort(byNewest);
@@ -952,6 +958,30 @@
       <h3>${t('my_reviews')}</h3>
       <div class="reviews">${mine.length ? mine.map(r => reviewCard(r, true)).join('') : `<div class="empty">${t('nothing_here')}</div>`}</div>
       ${foot}</div>`;
+  }
+  // ----- What's new (js/changelog.js) and About the author -----
+  const changelogLatest = () => ((window.CHANGELOG || [])[0] || {}).date || '';
+  function changelogUnseen() {
+    try { return !!changelogLatest() && localStorage.getItem('changelog_seen') !== changelogLatest(); } catch (e) { return false; }
+  }
+  function viewChangelog() {
+    try { localStorage.setItem('changelog_seen', changelogLatest()); } catch (e) {}
+    const list = items => `<ul class="cl-list">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    const entries = (window.CHANGELOG || []).map(e => {
+      const d = e[I18N.lang] || e.en || {};
+      const date = new Date(e.date + 'T12:00:00').toLocaleDateString(I18N.lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      return `<div class="card cl-entry"><h2 class="cl-date">${esc(date)}</h2>
+        ${(d.new || []).length ? `<div class="cl-head">✨ ${t('cl_new')}</div>${list(d.new)}` : ''}
+        ${(d.fixes || []).length ? `<div class="cl-head">🔧 ${t('cl_fixes')}</div>${list(d.fixes)}` : ''}</div>`;
+    }).join('');
+    return `<div class="pad">${entries || `<div class="empty">${t('nothing_here')}</div>`}</div>`;
+  }
+  function viewAbout() {
+    const A = window.ABOUT || {};
+    const paras = A[I18N.lang] || A.en || [];
+    return `<div class="pad"><div class="card about">
+      <img class="about-logo" src="icons/icon-192.png" alt="">
+      ${paras.map(x => `<p>${esc(x)}</p>`).join('')}</div></div>`;
   }
   function viewUser(c) {
     if (!IX.user[c.id] && !S.db.reviews.some(r => r.user_id === c.id)) return `<div class="empty">${I18N.err('not_found')}</div>`;
@@ -1100,7 +1130,7 @@
     });
   }
 
-  // Address from coordinates (OpenStreetMap Nominatim; free, max 1 request per second — fine for this app).
+  // Address from coordinates (OpenStreetMap Nominatim; free, max 1 request per second - fine for this app).
   // Returns "улица Ленина, 12" or '' when nothing is found.
   async function reverseGeocode(ll) {
     try {
@@ -1117,11 +1147,11 @@
     const cat0 = dish.category ? I18N.normCat(dish.category) : '';
     const group0 = cat0 ? I18N.groupOf(cat0) : '';
     // <optgroup label> shows the field name at the top of the phone's opened list
-    const subOptions = g => `<option value="" disabled ${cat0 && I18N.groupOf(cat0) === g ? '' : 'selected'}>—</option><optgroup label="${esc(t('subcategory'))}">` +
+    const subOptions = g => `<option value="" disabled ${cat0 && I18N.groupOf(cat0) === g ? '' : 'selected'}>-</option><optgroup label="${esc(t('subcategory'))}">` +
       (I18N.CAT_TREE[g] || []).map(k => `<option value="${k}" ${k === cat0 ? 'selected' : ''}>${esc(I18N.cat(k))}</option>`).join('') + `</optgroup>`;
     openSheet(edit ? t('edit') : t('add_dish'), `<form class="form" id="f-dish">
       <label>${t('name')}<input name="name" required maxlength="80" value="${esc(dish.name)}"></label>
-      <label>${t('category')}<select name="group" required><option value="" disabled ${group0 ? '' : 'selected'}>—</option><optgroup label="${esc(t('category'))}">${I18N.GROUPS.map(g =>
+      <label>${t('category')}<select name="group" required><option value="" disabled ${group0 ? '' : 'selected'}>-</option><optgroup label="${esc(t('category'))}">${I18N.GROUPS.map(g =>
         `<option value="${g}" ${g === group0 ? 'selected' : ''}>${esc(I18N.group(g))}</option>`).join('')}</optgroup></select></label>
       <label class="sub-wrap" ${group0 && I18N.CAT_TREE[group0].length ? '' : 'hidden'}>${t('subcategory')}<select name="sub">${subOptions(group0)}</select></label>
       <label class="check"><input type="checkbox" name="lunch" ${dish.lunch ? 'checked' : ''}> ${icon('lunch')} ${t('dish_lunch')}</label>
@@ -1300,7 +1330,7 @@
   }
   // 1–10 stars (used by the review form and by "include my review" in the dish form)
   function starsHtml() {
-    return `<div class="label">${t('your_rating')}: <b class="r-val">—</b>/10</div>
+    return `<div class="label">${t('your_rating')}: <b class="r-val">-</b>/10</div>
       <div class="stars">${Array.from({ length: 10 }, (_, i) =>
         `<button type="button" class="star" data-r="${i + 1}" aria-label="${i + 1}">${icon('star')}</button>`).join('')}</div>`;
   }
@@ -1308,7 +1338,7 @@
   function bindStars(root, initial) {
     let rating = initial >= 1 ? initial : null;
     const paint = () => {
-      $('.r-val', root).textContent = rating == null ? '—' : rating;
+      $('.r-val', root).textContent = rating == null ? '-' : rating;
       root.querySelectorAll('.star').forEach(s => s.classList.toggle('on', rating != null && +s.dataset.r <= rating));
     };
     paint();
@@ -1499,6 +1529,8 @@
       go('user', { id });
     },
     'edit-avatar': () => avatarForm(),
+    'open-changelog': () => go('changelog'),
+    'open-about': () => go('about'),
     'signin-redirect': () => API.signInRedirect(API.user && API.user.email),
     'badge': el => badgeSheet(el.dataset.id, el.dataset.has === '1'),
     'edit-hours': async el => { const id = el.dataset.id; if (await requireLogin(() => hoursForm(IX.place[id]))) hoursForm(IX.place[id]); },

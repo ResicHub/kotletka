@@ -47,7 +47,7 @@ def fetch() -> list:
             req = urllib.request.Request(url, data=data, headers={"User-Agent": "kotletka-import/1.0"})
             with urllib.request.urlopen(req, timeout=120) as r:
                 return json.loads(r.read().decode("utf-8"))["elements"]
-        except Exception as e:  # noqa: BLE001 — try the next server
+        except Exception as e:  # noqa: BLE001 - try the next server
             print(f"  failed: {e}")
             time.sleep(2)
     sys.exit("All servers failed. Try again in a few minutes.")

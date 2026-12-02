@@ -1,9 +1,9 @@
-# Kotletka — food reviews for Krasnoyarsk
+# Kotletka - food reviews for Krasnoyarsk
 
 A small app for friends who like to eat out: pick a place on the map, pick or add a dish, rate it 1–10,
 leave a comment and a photo, see what others said, and browse the city's top dishes.
 
-- **Works on:** Android, iPhone, PC — anything with a browser. No app store needed.
+- **Works on:** Android, iPhone, PC - anything with a browser. No app store needed.
 - **Languages:** English / Russian (switch in the header or in Profile).
 - **Login:** your Google account. You can change your display name.
 
@@ -38,6 +38,7 @@ Google blocks sign-in inside in-app browsers.
 - **Reactions:** ❤️ (useful) or 🤡 on other people's reviews. Tap again to remove.
 - **Profiles:** tap a name or avatar to see that person's stats (❤️ and 🤡 received), badges, added establishments and reviews.
   Tap your own avatar to upload a photo.
+- **What's new and About the author:** in Profile. What's new lists the changes by date; a dot shows when there's something you haven't seen.
 - **Badges:** 20 hidden badges for what you do in the app. You see one only after you earn it, with a little celebration.
 
 ## Dish categories

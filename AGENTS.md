@@ -18,6 +18,10 @@ Developer docs (setup, hosting, deploy, moderation, data model): docs-private/DE
 - The backend is deployed by hand: the user pastes `backend/*` into the Apps Script editor and makes a new deployment version.
   Agents cannot deploy it, so say when a change needs a backend redeploy.
 - After changing any app file, bump `VERSION` in `sw.js` so installed apps update.
+- Changelog: every change users can notice gets a line in `js/changelog.js` (`window.CHANGELOG`, newest date first,
+  EN and RU, `new` = new features, `fixes` = minor changes & fixes), in the same commit. Users read it in Profile → What's new,
+  so never mention moderator-only tools, hidden switches/flags, badge names or conditions, or backend/Sheet details.
+  The About the author text is `window.ABOUT` in the same file.
 - Keep these lists in sync between frontend and backend: place types (`types` in i18n.js ↔ `PLACE_TYPES` in Code.gs),
   dish categories (`CAT_TREE`/`cats`/`groups` in i18n.js ↔ `CATEGORIES` in Code.gs), Sheet columns (`SCHEMA` in Code.gs ↔ data model in docs-private/DEVELOPER.md).
 - Commits: no `Co-Authored-By` line or any other AI attribution in commit messages or PR descriptions.
