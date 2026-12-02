@@ -28,7 +28,8 @@ const SCHEMA = {
             'promo', 'promo_by', 'promo_at',  // promo = current promotions (free text), who and when last set it
             'description', 'photo_ids'],      // short description; photo_ids = up to MAX_PLACE_PHOTOS Drive ids, comma-separated
   // lunch = 'yes' when the dish is part of the business lunch (any category); empty otherwise
-  Dishes:  ['id', 'place_id', 'name', 'description', 'category', 'price', 'photo_id', 'created_by', 'created_at', 'lunch'],
+  // photo_by = who added the current photo (empty in older rows: then it is created_by)
+  Dishes:  ['id', 'place_id', 'name', 'description', 'category', 'price', 'photo_id', 'created_by', 'created_at', 'lunch', 'photo_by'],
   Reviews: ['id', 'dish_id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
   // reviews of the establishment itself (one per user per place)
   PlaceReviews: ['id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
@@ -292,6 +293,7 @@ const ACTIONS = {
       if (dish.photo_id && user.role !== 'admin') throw new ApiError('forbidden');
       if (req.remove || req.photo) { trashPhoto_(dish); dish.photo_id = ''; }
       if (req.photo) dish.photo_id = savePhoto_(req.photo, 'dish_' + dish.id);
+      dish.photo_by = dish.photo_id ? user.id : '';
       updateRow_('Dishes', dish);
       return cleanDish_(dish);
     });
@@ -348,7 +350,7 @@ const ACTIONS = {
         created_at: now_(),
         lunch: d.lunch ? 'yes' : '',
       };
-      if (d.photo) dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id);
+      if (d.photo) { dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id); dish.photo_by = user.id; }
       appendRow_('Dishes', dish);
       return cleanDish_(dish);
     });
@@ -367,8 +369,8 @@ const ACTIONS = {
       dish.category = category_(d.category);
       dish.price = price_(d.price);
       if ('lunch' in d) dish.lunch = d.lunch ? 'yes' : ''; // older app versions don't send it: keep the value
-      if (d.removePhoto) { trashPhoto_(dish); dish.photo_id = ''; }
-      if (d.photo) { trashPhoto_(dish); dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id); }
+      if (d.removePhoto) { trashPhoto_(dish); dish.photo_id = ''; dish.photo_by = ''; }
+      if (d.photo) { trashPhoto_(dish); dish.photo_id = savePhoto_(d.photo, 'dish_' + dish.id); dish.photo_by = user.id; }
       updateRow_('Dishes', dish);
       return cleanDish_(dish);
     });
@@ -747,7 +749,8 @@ function cleanPlace_(p) {
 function cleanDish_(d) {
   return { id: d.id, place_id: d.place_id, name: d.name, description: d.description, category: category_(d.category),
     price: d.price === '' ? null : Number(d.price), photo_id: d.photo_id, created_by: d.created_by, created_at: d.created_at,
-    lunch: d.lunch === 'yes' || d.category === 'business_lunch' };
+    lunch: d.lunch === 'yes' || d.category === 'business_lunch',
+    photo_by: d.photo_id ? String(d.photo_by || d.created_by || '') : '' };
 }
 function cleanPlaceReview_(r) {
   return { id: r.id, place_id: r.place_id, user_id: r.user_id, rating: Number(r.rating),
@@ -1035,6 +1038,35 @@ function deleteUnusedPhotos() {
     if (!used[f.getId()]) { bytes += f.getSize(); f.setTrashed(true); removed++; }
   }
   console.log('Moved ' + removed + ' unused photos (' + (bytes / 1048576).toFixed(1) + ' MB) to Trash.');
+}
+
+// Until Dec 2026 a dish added together with a review stored its photo twice (on the dish and on the review).
+// Finds such review photos (same author, same file size as the dish photo, saved within 10 minutes of the dish)
+// and moves the review's copy to the Trash: the review then shows the dish photo. Preview first, then apply.
+function duplicateReviewPhotosPreview() { duplicateReviewPhotos_(false); }
+function removeDuplicateReviewPhotos() { duplicateReviewPhotos_(true); }
+function duplicateReviewPhotos_(apply) {
+  const dishes = {};
+  readAll_('Dishes').forEach(d => { dishes[d.id] = d; });
+  const size = id => { try { return DriveApp.getFileById(id).getSize(); } catch (e) { return -1; } };
+  const found = readAll_('Reviews').filter(r => {
+    const d = dishes[r.dish_id];
+    if (!r.photo_id || !d || !d.photo_id || r.user_id !== String(d.photo_by || d.created_by)) return false;
+    if (Math.abs(new Date(r.created_at) - new Date(d.created_at)) > 10 * 60000) return false;
+    const a = size(r.photo_id);
+    return a > 0 && a === size(d.photo_id);
+  });
+  found.forEach(r => console.log('   duplicate: review ' + r.id + ' of "' + dishes[r.dish_id].name + '"'));
+  console.log(found.length + ' review photos are copies of their dish photo.');
+  if (!apply) { if (found.length) console.log('Preview only. Run removeDuplicateReviewPhotos to remove them.'); return; }
+  withLock_(() => {
+    found.forEach(r => {
+      const fresh = findById_('Reviews', r.id);
+      if (!fresh || fresh.photo_id !== r.photo_id) return;
+      trashFile_(fresh.photo_id); fresh.photo_id = ''; updateRow_('Reviews', fresh);
+    });
+  });
+  console.log('Done.');
 }
 
 // ===== BACKUPS =====

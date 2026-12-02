@@ -20,7 +20,7 @@ Google blocks sign-in inside in-app browsers.
 
 - **Rate dishes:** 1–10, with an optional comment and photo. One review per dish; writing again edits it.
   You can edit or delete your own reviews.
-- **Add places and dishes** that are missing. When you add a dish you can write your review in the same form; its photo goes to the review too.
+- **Add places and dishes** that are missing. When you add a dish you can write your review in the same form; the review shows the dish photo (it is saved only once).
   Business lunch dishes are not a separate category: mark a dish "Part of the business lunch" and keep its real category (soup, salad…).
   Duplicates (the same place nearby, the same dish in one place) are refused.
 - **The Wall** (Top tab): the newest dish and establishment reviews, and who has just joined Kotletka.

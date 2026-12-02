@@ -321,7 +321,7 @@
     const places = new Set();
     rs.forEach(r => {
       const d = IX.dish[r.dish_id]; const rating = +r.rating;
-      if (r.photo_id) s.photos++;
+      if (r.photo_id || (d && dishPhotoBy(d) === uid)) s.photos++;
       places.add(r.place_id);
       if (d) { const k = I18N.normCat(d.category), g = I18N.groupOf(k); s.cat[k] = (s.cat[k] || 0) + 1; s.group[g] = (s.group[g] || 0) + 1; if (isLunchDish(d)) s.lunch++; }
       if (rating <= 2) s.low++;
@@ -644,6 +644,7 @@
   // ----- Place -----
   // Part of a business lunch (the flag; the old "Business lunch" category is turned into the flag by the backend)
   function isLunchDish(d) { return !!d.lunch; }
+  const dishPhotoBy = d => d.photo_id ? (d.photo_by || d.created_by || '') : '';
   const lunchDishTag = d => d.lunch ? ` <span class="lunch-tag">· ${t('has_lunch')}</span>` : '';
   // A dish shows its own photo; if it has none, the newest photo from its reviews.
   function dishPhoto(d) {
@@ -782,6 +783,8 @@
     const canDelete = mine || API.isAdmin;
     // In the feed, a review without its own photo shows the dish photo (marked as such)
     const fallback = withContext && d && !r.photo_id ? dishPhoto(d) : '';
+    // the author's own dish photo (e.g. added together with this review) is shown as theirs, without the "from dish card" note
+    const ownDishPhoto = fallback && fallback === d.photo_id && dishPhotoBy(d) === r.user_id;
     // ...and an establishment review without its own photo shows the establishment's photos (swipeable when several)
     const placeFb = withContext && isPlace && p && !r.photo_id ? placePhotos(p) : [];
     const edited = r.updated_at && r.created_at && (new Date(r.updated_at) - new Date(r.created_at) > 60000);
@@ -800,7 +803,7 @@
       ${r.comment ? `<p class="review-text">${esc(r.comment)}</p>` : ''}
       ${r.photo_id ? `<img class="review-photo" loading="lazy" src="${esc(API.photoUrl(r.photo_id, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(r.photo_id, 1600))}" alt="">`
         : fallback ? `<figure class="review-photo-fb"><img class="review-photo" loading="lazy" src="${esc(API.photoUrl(fallback, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(fallback, 1600))}" alt="">
-          <figcaption class="muted small">${t('photo_from_dish')}</figcaption></figure>`
+          ${ownDishPhoto ? '' : `<figcaption class="muted small">${t('photo_from_dish')}</figcaption>`}</figure>`
         : placeFb.length ? `<figure class="review-photo-fb">${galleryHtml(placeFb, 'review-photo')}
           <figcaption class="muted small">${t('photo_from_place')}</figcaption></figure>` : ''}
       <div class="review-foot">
@@ -1117,7 +1120,7 @@
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-dish', w); if (!edit) $('input', f).focus();
       const ph = bindPhotoPicker(f);
-      // New dish: optional review in the same form (on by default); the dish photo becomes the review photo too
+      // New dish: optional review in the same form (on by default); the review shows the dish photo (not stored twice)
       const withRev = $('[name=with_review]', f), stars = edit ? null : bindStars(f, null);
       if (withRev) withRev.addEventListener('change', () => { $('.incl-review', f).hidden = !withRev.checked; });
       const gSel = $('[name=group]', f), sSel = $('[name=sub]', f), subWrap = $('.sub-wrap', f);
@@ -1146,7 +1149,8 @@
             ? API.call('editDish', { dish: { ...data, id: dish.id } })
             : API.call('addDish', { dish: { ...data, place_id: placeId } }));
           if (review) {
-            try { upsert('reviews', await API.call('saveReview', { review: { dish_id: saved.id, ...review, photo: ph.photo } })); }
+            // the photo is stored once, on the dish; the review shows it from there
+            try { upsert('reviews', await API.call('saveReview', { review: { dish_id: saved.id, ...review } })); }
             catch (err) { reviewErr = err.code || 'error'; }
           }
           return saved;
