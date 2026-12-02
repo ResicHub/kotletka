@@ -8,13 +8,14 @@
 
   // ---------------- State ----------------
   const S = {
-    db: { places: [], dishes: [], reviews: [], place_reviews: [], users: [], reactions: [], wishlist: [], wish_places: [] },
+    db: { places: [], dishes: [], reviews: [], place_reviews: [], users: [], reactions: [], wishlist: [], wish_places: [], wish_at: {} },
     stack: [{ view: 'map' }],
     placesQuery: '', placesType: '', placesLimit: 60,
     mapOnlyReviewed: false, topMode: 'wall', topCat: { g: '', s: '' },
     dishQuery: '', dishCat: { g: '', s: '' }, placesLunch: false,
     dishSort: 'rating', topSort: 'rating', placesSort: 'reviews', // 'rating' | 'reviews'
     loaded: false, offline: false, loading: 0,
+    expanded: {}, // lists opened with "Show more" (key → true)
   };
   let IX = {};
 
@@ -69,7 +70,7 @@
     try {
       const data = await API.call('getAll');
       data.users = (data.users || []).filter((u, i, all) => all.findIndex(x => x.id === u.id) === i); // one person = one entry
-      data.reactions = data.reactions || []; data.wishlist = data.wishlist || []; data.wish_places = data.wish_places || []; data.place_reviews = data.place_reviews || [];
+      data.reactions = data.reactions || []; data.wishlist = data.wishlist || []; data.wish_places = data.wish_places || []; data.wish_at = data.wish_at || {}; data.place_reviews = data.place_reviews || [];
       if (!API.user) delete data.badges_shown;
       S.db = data; S.offline = false; S.loaded = true;
       API.store.set('cache_db', data);
@@ -365,13 +366,33 @@
     const earned = all.filter(b => { try { return b.test(st); } catch (e) { return false; } });
     const list = showLocked ? all : earned;
     if (!list.length) return `<div class="empty small">${t('no_badges')}</div>`;
-    return `<div class="badges">${list.map(b => {
+    // 2 rows until "Show more": how many tiles fit in a row is known only after drawing (see clampBadges)
+    const key = 'badges:' + uid; const clamp = !S.expanded[key];
+    return `<div class="badges"${clamp ? ` data-clamp="2"` : ''}>${list.map(b => {
       const has = earned.includes(b);
       return `<button class="badge-tile ${has ? '' : 'locked'}" data-act="badge" data-id="${b.id}" data-has="${has ? 1 : 0}">
         <span class="badge-ico" style="background:linear-gradient(135deg,${b.c[0]},${b.c[1]})">${b.emoji}</span>
         <span class="badge-name">${esc(badgeText(b)[0])}</span></button>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${clamp ? moreBtn(key, 0) : ''}`;
   }
+  // Hides badge tiles below the first data-clamp rows and puts the hidden count on the "Show more" button after them.
+  function clampBadges() {
+    document.querySelectorAll('.badges[data-clamp]').forEach(el => {
+      const tiles = [...el.children];
+      tiles.forEach(x => { x.style.display = ''; });
+      const cols = getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+      const limit = cols * Number(el.dataset.clamp);
+      tiles.forEach((x, i) => { if (i >= limit) x.style.display = 'none'; });
+      const btn = el.nextElementSibling;
+      if (btn && btn.classList.contains('more-btn')) {
+        const extra = Math.max(0, tiles.length - limit);
+        btn.hidden = !extra;
+        btn.textContent = `${t('show_more')} (${extra})`;
+      }
+    });
+  }
+  // "Show more (n)" under a shortened list; key goes to S.expanded
+  const moreBtn = (key, n) => `<button class="btn ghost wide more-btn" data-act="expand" data-k="${esc(key)}"${n ? '' : ' hidden'}>${t('show_more')} (${n})</button>`;
   // Moderators can also see the badges nobody has reached yet (greyed out); everyone else sees only earned ones.
   const showLockedBadges = () => { try { return API.isModerator && localStorage.getItem('show_locked_badges') === '1'; } catch (e) { return false; } };
   function badgesHead(uid) {
@@ -440,6 +461,8 @@
 
   // Instant actions: change the data on the phone right away, save in the background,
   // and put the listed S.db arrays back if the server says no.
+  // the profile lists "Want to try & visit" newest first
+  function wishSavedNow(id) { (S.db.wish_at = S.db.wish_at || {})[id] = new Date().toISOString(); }
   function optimistic(keys, apply, request) {
     const before = {}; keys.forEach(k => { before[k] = S.db[k].slice(); });
     apply(); afterChange();
@@ -535,7 +558,7 @@
   API.onAuth(u => {
     if (u && $('.sheet-wrap')) closeSheet();
     if (u) toast((I18N.lang === 'ru' ? 'Привет, ' : 'Hi, ') + u.name);
-    if (!u) { S.db.wishlist = []; S.db.wish_places = []; delete S.db.badges_shown; }
+    if (!u) { S.db.wishlist = []; S.db.wish_places = []; S.db.wish_at = {}; delete S.db.badges_shown; }
     buildIndexes(); render();
     if (u) loadData(); // fetch the personal "Want to try" list
     if (u && afterLogin) { const fn = afterLogin; afterLogin = null; setTimeout(fn, 250); }
@@ -587,6 +610,7 @@
       changelog: viewChangelog, about: viewAbout }[c.view];
     saveChipScroll(v);
     v.innerHTML = fn ? fn(c) : '';
+    clampBadges();
     restoreChipScroll(v);
     const g = $('.gbtn', v); if (g) API.renderSignInButton(g).catch(() => {});
   }
@@ -904,14 +928,15 @@
           </div></div>
       </div>`;
   }
-  // Establishments the user added (first 5, then "show all")
+  // Establishments the user added (3 newest, then "Show more")
   function addedPlacesHtml(uid) {
     const list = S.db.places.filter(p => p.created_by === uid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     if (!list.length) return '';
-    const shown = S.showAllAdded === uid ? list : list.slice(0, 5);
+    const key = 'added:' + uid;
+    const shown = S.expanded[key] ? list : list.slice(0, 3);
     return `<h3>📍 ${t('added_places')} · ${list.length}</h3>
       <div class="list compact">${shown.map(placeRow).join('')}</div>
-      ${list.length > shown.length ? `<button class="btn ghost wide more-btn" data-act="show-all-added" data-id="${esc(uid)}">${t('show_more')} (${list.length - shown.length})</button>` : ''}`;
+      ${list.length > shown.length ? moreBtn(key, list.length - shown.length) : ''}`;
   }
   function viewProfile() {
     const u = API.user;
@@ -926,8 +951,29 @@
       <p class="muted small center">Map data © OpenStreetMap contributors</p>`;
     if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${themeRow}${info}${foot}</div>`;
     const mine = allReviews().filter(r => r.user_id === u.id).sort(byNewest);
-    const wish = [...IX.wish].map(id => IX.dish[id]).filter(Boolean);
-    const visit = [...IX.wishPlace].map(id => IX.place[id]).filter(Boolean);
+    // "Want to try & visit": dishes and establishments together, newest first; 5 until "Show more"
+    const wishAt = S.db.wish_at || {};
+    const wishItems = [...IX.wish].map((id, i) => ({ d: IX.dish[id], id, i }))
+      .concat([...IX.wishPlace].map((id, i) => ({ p: IX.place[id], id, i })))
+      .filter(x => x.d || x.p)
+      .sort((a, b) => String(wishAt[b.id] || '').localeCompare(String(wishAt[a.id] || '')) || b.i - a.i);
+    const wishShown = S.expanded.wish ? wishItems : wishItems.slice(0, 5);
+    const wishRow = x => {
+      if (x.d) {
+        const d = x.d; const p = IX.place[d.place_id] || {}; const st = IX.dishStat[d.id];
+        return `<div class="item wish-item"><button class="item-main link-like" data-act="open-dish" data-id="${esc(d.id)}">
+            <div class="item-title">${esc(d.name)}</div><div class="item-sub">${esc(p.name || '')}${priceHtml(d.price)}</div></button>
+          ${badge(st.avg, st.count)}
+          <button class="btn primary sm" data-act="review-from-list" data-id="${esc(d.id)}">${icon('star')} ${t('rate_it')}</button>
+          <button class="icon-btn" data-act="wish-remove" data-id="${esc(d.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
+      }
+      const p = x.p; const st = IX.placeStat[p.id];
+      return `<div class="item wish-item"><button class="item-main link-like" data-act="open-place" data-id="${esc(p.id)}">
+            <div class="item-title">${esc(p.name)}</div><div class="item-sub">${esc(I18N.types(placeTypes(p)))}${p.address ? ' · ' + esc(p.address) : ''}</div></button>
+          ${badge(st.pAvg, st.pCount)}
+          <button class="btn primary sm" data-act="edit-place-review" data-id="${esc(p.id)}">${icon('star')} ${t('rate_it')}</button>
+          <button class="icon-btn" data-act="visit-remove" data-id="${esc(p.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
+    };
     return `<div class="pad">
       ${profileHead(u.id, true)}
       <div class="row-btns"><button class="btn ghost" data-act="edit-name">${icon('edit')} ${t('change_name')}</button>
@@ -940,21 +986,9 @@
       <div class="row-btns left"><button class="btn ghost sm" data-act="reset-motive">${t('reset_motive')}</button></div>` : ''}
       ${info}
       <h3>🔖 ${t('wishlist')}</h3>
-      ${wish.length || visit.length ? `<div class="list compact">${wish.map(d => {
-        const p = IX.place[d.place_id] || {}; const st = IX.dishStat[d.id];
-        return `<div class="item wish-item"><button class="item-main link-like" data-act="open-dish" data-id="${esc(d.id)}">
-            <div class="item-title">${esc(d.name)}</div><div class="item-sub">${esc(p.name || '')}${priceHtml(d.price)}</div></button>
-          ${badge(st.avg, st.count)}
-          <button class="btn primary sm" data-act="review-from-list" data-id="${esc(d.id)}">${icon('star')} ${t('rate_it')}</button>
-          <button class="icon-btn" data-act="wish-remove" data-id="${esc(d.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
-      }).concat(visit.map(p => {
-        const st = IX.placeStat[p.id];
-        return `<div class="item wish-item"><button class="item-main link-like" data-act="open-place" data-id="${esc(p.id)}">
-            <div class="item-title">📍 ${esc(p.name)}</div><div class="item-sub">${esc(I18N.types(placeTypes(p)))}${p.address ? ' · ' + esc(p.address) : ''}</div></button>
-          ${badge(st.pAvg, st.pCount)}
-          <button class="btn primary sm" data-act="edit-place-review" data-id="${esc(p.id)}">${icon('star')} ${t('rate_it')}</button>
-          <button class="icon-btn" data-act="visit-remove" data-id="${esc(p.id)}" aria-label="${t('remove')}">${icon('x')}</button></div>`;
-      })).join('')}</div>` : `<div class="empty small">${t('wishlist_empty')}</div>`}
+      ${wishItems.length ? `<div class="list compact">${wishShown.map(wishRow).join('')}</div>
+      ${wishItems.length > wishShown.length ? moreBtn('wish', wishItems.length - wishShown.length) : ''}`
+        : `<div class="empty small">${t('wishlist_empty')}</div>`}
       ${badgesHead(u.id)}
       ${badgesHtml(u.id, showLockedBadges())}
       ${addedPlacesHtml(u.id)}
@@ -1492,7 +1526,7 @@
       if (!(await requireLogin())) return;
       const on = !IX.wish.has(id);
       toast(on ? t('added_wishlist') : t('removed_wishlist'));
-      optimistic(['wishlist'], () => { S.db.wishlist = S.db.wishlist.filter(x => x !== id); if (on) S.db.wishlist.push(id); },
+      optimistic(['wishlist'], () => { S.db.wishlist = S.db.wishlist.filter(x => x !== id); if (on) { S.db.wishlist.push(id); wishSavedNow(id); } },
         () => API.call('wishToggle', { dish_id: id, on }));
     },
     'wish-remove': el => {
@@ -1505,7 +1539,7 @@
       if (!(await requireLogin())) return;
       const on = !IX.wishPlace.has(id);
       toast(on ? t('added_visit') : t('removed_wishlist'));
-      optimistic(['wish_places'], () => { S.db.wish_places = S.db.wish_places.filter(x => x !== id); if (on) S.db.wish_places.push(id); },
+      optimistic(['wish_places'], () => { S.db.wish_places = S.db.wish_places.filter(x => x !== id); if (on) { S.db.wish_places.push(id); wishSavedNow(id); } },
         () => API.call('wishToggle', { place_id: id, on }));
     },
     'visit-remove': el => {
@@ -1556,7 +1590,7 @@
     'edit-lunch': async el => { const id = el.dataset.id; if (await requireLogin(() => lunchForm(IX.place[id]))) lunchForm(IX.place[id]); },
     'top-mode': el => { S.topMode = el.dataset.v; render(); },
     'top-sort': el => { S.topSort = el.dataset.v; render(); },
-    'show-all-added': el => { S.showAllAdded = el.dataset.id; render(); },
+    'expand': el => { S.expanded[el.dataset.k] = true; render(); },
     'places-sort': el => { S.placesSort = el.dataset.v; S.placesLimit = 60; render(); },
     'dish-sort': el => { S.dishSort = el.dataset.v; render(); },
     'place-tab': el => { cur().tab = el.dataset.v; render(); },
@@ -1649,6 +1683,7 @@
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); });
     $('#hdr-back').addEventListener('click', goBack);
     $('#hdr-lang').addEventListener('click', () => { I18N.setLang(I18N.lang === 'ru' ? 'en' : 'ru'); render(); refreshMarkers(); });
+    window.addEventListener('resize', clampBadges); // how many badges fit in a row depends on the screen width
     $('#hdr-refresh').addEventListener('click', async e => {
       const b = e.currentTarget; b.classList.add('spin'); await loadData(true); b.classList.remove('spin');
     });
@@ -1680,7 +1715,7 @@
   function start() {
     API.restore();
     const cached = API.store.get('cache_db', null);
-    if (cached) { delete cached.badges_shown; cached.place_reviews = cached.place_reviews || []; cached.wish_places = cached.wish_places || []; S.db = cached; S.loaded = true; } // badge list only from fresh server data
+    if (cached) { delete cached.badges_shown; cached.place_reviews = cached.place_reviews || []; cached.wish_places = cached.wish_places || []; cached.wish_at = cached.wish_at || {}; S.db = cached; S.loaded = true; } // badge list only from fresh server data
     buildIndexes();
     bindEvents();
     render();

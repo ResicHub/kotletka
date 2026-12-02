@@ -102,6 +102,8 @@ const ACTIONS = {
       users,
       wishlist: me ? readAll_('Wishlist').filter(w => w.user_id === me.id && w.dish_id).map(w => w.dish_id) : [],
       wish_places: me ? readAll_('Wishlist').filter(w => w.user_id === me.id && w.place_id && !w.dish_id).map(w => w.place_id) : [],
+      // when each item was saved (dish or place id → created_at): the profile shows the newest first
+      wish_at: me ? readAll_('Wishlist').filter(w => w.user_id === me.id).reduce((o, w) => { o[w.dish_id || w.place_id] = w.created_at; return o; }, {}) : {},
       // only for the signed-in user: null = never checked yet (the app then records the current badges silently)
       badges_shown: me ? (me.badges_shown ? splitBadges_(me.badges_shown) : null) : undefined,
     };
