@@ -24,6 +24,7 @@ window.CHANGELOG = [
         'The language is switched only with the EN/RU button at the top of the screen (no longer in your profile)',
         'Profile has a new order: theme, What’s new and About the author come right after your name, then your lists, badges, places and reviews',
         'Shorter profiles: “Want to try & visit” shows the 5 newest, added places the 3 newest, badges two rows - tap “Show more” for the rest',
+        'On a PC, times are entered in 24-hour format (no AM/PM): type 9, 930 or 21:00',
       ],
     },
     ru: {
@@ -42,6 +43,7 @@ window.CHANGELOG = [
         'Язык переключается только кнопкой EN/RU вверху экрана (в профиле его больше нет)',
         'Новый порядок в профиле: тема, «Что нового» и «Об авторе» сразу под именем, затем списки, значки, места и отзывы',
         'Профили стали короче: в «Хочу попробовать и посетить» 5 последних, в добавленных местах 3 последних, значки в два ряда - остальное по кнопке «Показать ещё»',
+        'На ПК время теперь вводится в 24-часовом формате (без AM/PM): например 9, 930 или 21:00',
       ],
     },
   },
@@ -160,7 +162,7 @@ window.CHANGELOG = [
       new: [],
       fixes: [
         'Easier Google sign-in on phones',
-        'Badges show correctly on computers',
+        'Badges show correctly on PC',
         'Updated app logo',
       ],
     },
@@ -168,7 +170,7 @@ window.CHANGELOG = [
       new: [],
       fixes: [
         'Вход через Google на телефонах стал надёжнее',
-        'Значки правильно отображаются на компьютерах',
+        'Значки теперь корректно отображаются на ПК',
         'Обновлён логотип приложения',
       ],
     },

@@ -260,6 +260,8 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--lo); }
 
+.form input[data-time].bad { border-color: var(--lo); }
+
 /* Friendly message at the top: fades in, stays, fades out; a tap closes it */
 .motive {
   position: fixed; left: 50%; top: calc(64px + var(--safe-t)); z-index: 1800;

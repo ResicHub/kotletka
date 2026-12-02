@@ -310,6 +310,51 @@
     const o = isOpenNow(p);
     return o === null ? '' : `<span class="open-tag ${o ? 'yes' : 'no'}">${o ? t('open_now') : t('closed_now')}</span>`;
   }
+  // Time fields. Phones keep the native picker (it follows the phone's own 12/24 h setting). On computers the native field
+  // shows AM/PM in some browsers, so it is a text field for 24-hour time instead: "9", "930", "9.30", "21:00", "24" → "HH:MM".
+  const nativeTime = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  function timeInput(name, value) {
+    return nativeTime ? `<input name="${name}" type="time" value="${esc(value)}">`
+      : `<input name="${name}" type="text" data-time inputmode="numeric" maxlength="5" autocomplete="off" placeholder="${t('time_ph')}" value="${esc(value)}">`;
+  }
+  // '' when the text is not a time
+  function parseTime(v) {
+    v = String(v || '').trim().replace(/[.,\-\s]/g, ':');
+    if (!v) return '';
+    let h, m;
+    const c = /^(\d{1,2}):(\d{0,2})$/.exec(v);
+    if (c) { h = +c[1]; m = c[2] === '' ? 0 : +c[2].padEnd(2, '0'); }
+    else if (/^\d{1,4}$/.test(v)) { h = +(v.length <= 2 ? v : v.slice(0, v.length - 2)); m = v.length <= 2 ? 0 : +v.slice(-2); }
+    else return null;
+    if (h === 24 && m === 0) h = 0; // 24:00 = midnight
+    if (h > 23 || m > 59) return null;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+  function bindTimeInputs() {
+    document.addEventListener('input', e => {
+      const el = e.target; if (!el.matches || !el.matches('input[data-time]')) return;
+      const clean = el.value.replace(/[^\d:.,]/g, '');
+      if (clean !== el.value) el.value = clean;
+      el.setCustomValidity(''); el.classList.remove('bad');
+    });
+    // on leaving the field: tidy it up to HH:MM, or mark it red
+    document.addEventListener('focusout', e => {
+      const el = e.target; if (!el.matches || !el.matches('input[data-time]')) return;
+      const v = parseTime(el.value);
+      if (v === null) el.classList.add('bad'); else el.value = v;
+    });
+    // before saving: the same, so a wrong time is never sent (fields in hidden parts of the form are just cleared)
+    document.addEventListener('submit', e => {
+      e.target.querySelectorAll('input[data-time]').forEach(el => {
+        const v = parseTime(el.value);
+        if (v !== null) { el.value = v; return; }
+        if (!el.offsetParent) { el.value = ''; return; }
+        e.preventDefault(); e.stopImmediatePropagation();
+        el.setCustomValidity(t('bad_time')); el.reportValidity();
+      });
+    }, true);
+  }
+
   // Authors can edit their own places and dishes; moderators can edit everything.
   const canEdit = row => !!API.user && !!row && (API.isAdmin || row.created_by === API.user.id);
   const iReviewed = dishId => !!API.user && (IX.reviewsByDish[dishId] || []).some(r => r.user_id === API.user.id);
@@ -1116,8 +1161,8 @@
       ${edit ? `<div class="loc-row">${icon('pin')}<span class="grow small ${moved ? '' : 'muted'}">${moved ? t('location_changed') : t('location')}</span>
         <button type="button" class="btn ghost sm" data-move>${t('change_location')}</button></div>` : ''}
       <div class="label">${t('hours')} <span class="muted">(${t('optional')})</span></div>
-      <div class="row2"><label>${t('lunch_from')}<input name="open_from" type="time" value="${esc(v.open_from)}"></label>
-        <label>${t('lunch_to')}<input name="open_to" type="time" value="${esc(v.open_to)}"></label></div>
+      <div class="row2"><label>${t('lunch_from')}${timeInput('open_from', v.open_from)}</label>
+        <label>${t('lunch_to')}${timeInput('open_to', v.open_to)}</label></div>
       <label>${t('description')} <span class="muted">(${t('optional')})</span><textarea name="description" maxlength="300" rows="2" placeholder="${t('place_desc_ph')}">${esc(v.description)}</textarea></label>
       <div class="label">${t('photos')} <span class="muted">(${t('optional')}, ${t('up_to_n', MAX_PLACE_PHOTOS)})</span></div>
       ${multiPhotoHtml()}
@@ -1416,8 +1461,8 @@
       </div>
       <div id="l-yes">
         <div class="row2">
-          <label>${t('lunch_from')} <span class="muted">(${t('optional')})</span><input name="lunch_from" type="time" value="${esc(place.lunch_from || '')}"></label>
-          <label>${t('lunch_to')} <span class="muted">(${t('optional')})</span><input name="lunch_to" type="time" value="${esc(place.lunch_to || '')}"></label>
+          <label>${t('lunch_from')} <span class="muted">(${t('optional')})</span>${timeInput('lunch_from', place.lunch_from || '')}</label>
+          <label>${t('lunch_to')} <span class="muted">(${t('optional')})</span>${timeInput('lunch_to', place.lunch_to || '')}</label>
         </div>
         <label>${t('lunch_menu')} <span class="muted">(${t('optional')})</span><textarea name="lunch_menu" rows="3" maxlength="600" placeholder="${t('lunch_menu_ph')}">${esc(place.lunch_menu || '')}</textarea></label>
         <div class="label">${t('lunch_menu_photo')} <span class="muted">(${t('optional')})</span></div>
@@ -1448,8 +1493,8 @@
   function hoursForm(place) {
     openSheet(t('hours'), `<form class="form" id="f-hours">
       <div class="label">${esc(place.name)}</div>
-      <div class="row2"><label>${t('lunch_from')}<input name="open_from" type="time" value="${esc(place.open_from || '')}"></label>
-      <label>${t('lunch_to')}<input name="open_to" type="time" value="${esc(place.open_to || '')}"></label></div>
+      <div class="row2"><label>${t('lunch_from')}${timeInput('open_from', place.open_from || '')}</label>
+      <label>${t('lunch_to')}${timeInput('open_to', place.open_to || '')}</label></div>
       <p class="muted small">${t('hours_hint')}</p>
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-hours', w);
@@ -1674,6 +1719,7 @@
   };
 
   function bindEvents() {
+    bindTimeInputs();
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-act]');
       if (!el || el.closest('.leaflet-popup')) return;

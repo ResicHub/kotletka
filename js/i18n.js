@@ -73,6 +73,7 @@
     place_desc_ph: 'What is this place like? Cuisine, atmosphere, anything useful',
     photos: 'Photos', up_to_n: n => `up to ${n}`, photo_from_place: 'Photo from establishment card', add_place_photo: 'Add photo',
     hours: 'Opening hours', hours_unknown: 'Hours unknown', open_now: 'Open now', closed_now: 'Closed',
+    time_ph: 'HH:MM', bad_time: 'Enter the time as HH:MM, from 00:00 to 23:59',
     hours_hint: 'Leave empty if unknown. Late hours like 18:00–02:00 work too.',
     errors: {
       auth_required: 'Please sign in first', bad_token: 'Sign-in expired, please sign in again',
@@ -159,6 +160,7 @@
     place_desc_ph: 'Что это за место? Кухня, атмосфера, что-то полезное',
     photos: 'Фото', up_to_n: n => `до ${n}`, photo_from_place: 'Фото из карточки заведения', add_place_photo: 'Добавить фото',
     hours: 'Часы работы', hours_unknown: 'Часы работы неизвестны', open_now: 'Открыто', closed_now: 'Закрыто',
+    time_ph: 'ЧЧ:ММ', bad_time: 'Введите время как ЧЧ:ММ, от 00:00 до 23:59',
     hours_hint: 'Оставьте пустым, если неизвестно. Можно и поздние часы, например 18:00–02:00.',
     errors: {
       auth_required: 'Сначала войдите', bad_token: 'Сессия истекла, войдите снова',
