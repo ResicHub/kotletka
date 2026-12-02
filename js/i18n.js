@@ -68,6 +68,8 @@
     theme: 'Theme', theme_auto: 'Auto', theme_light: 'Light', theme_dark: 'Dark',
     location: 'Location on the map', location_changed: 'New location chosen', change_location: 'Change location',
     address_finding: 'Finding the address…',
+    place_desc_ph: 'What is this place like? Cuisine, atmosphere, anything useful',
+    photos: 'Photos', up_to_n: n => `up to ${n}`, photo_from_place: 'Photo from establishment card', add_place_photo: 'Add photo',
     hours: 'Opening hours', hours_unknown: 'Hours unknown', open_now: 'Open now', closed_now: 'Closed',
     hours_hint: 'Leave empty if unknown. Late hours like 18:00–02:00 work too.',
     errors: {
@@ -77,7 +79,7 @@
       dish_exists: 'This dish already exists here', bad_rating: 'Choose a rating from 1 to 10',
       photo_too_large: 'Photo is too large', busy_try_again: 'Server is busy, try again',
       not_found: 'Not found — maybe it was deleted', network: 'No connection to the server',
-      already_reviewed: 'You have already reviewed this dish', own_review: 'You can’t react to your own review',
+      already_reviewed: 'You have already reviewed this dish', too_many_photos: 'This establishment already has 3 photos', own_review: 'You can’t react to your own review',
       sign_in_failed: 'Sign-in failed, please try again', banned: 'Your account is blocked', not_configured: 'The app is not configured yet',
     },
   };
@@ -150,6 +152,8 @@
     theme: 'Тема', theme_auto: 'Авто', theme_light: 'Светлая', theme_dark: 'Тёмная',
     location: 'Место на карте', location_changed: 'Выбрано новое место', change_location: 'Изменить место',
     address_finding: 'Ищем адрес…',
+    place_desc_ph: 'Что это за место? Кухня, атмосфера, что-то полезное',
+    photos: 'Фото', up_to_n: n => `до ${n}`, photo_from_place: 'Фото из карточки заведения', add_place_photo: 'Добавить фото',
     hours: 'Часы работы', hours_unknown: 'Часы работы неизвестны', open_now: 'Открыто', closed_now: 'Закрыто',
     hours_hint: 'Оставьте пустым, если неизвестно. Можно и поздние часы, например 18:00–02:00.',
     errors: {
@@ -159,7 +163,7 @@
       dish_exists: 'Такое блюдо здесь уже есть', bad_rating: 'Выберите оценку от 1 до 10',
       photo_too_large: 'Фото слишком большое', busy_try_again: 'Сервер занят, попробуйте ещё раз',
       not_found: 'Не найдено — возможно, удалено', network: 'Нет связи с сервером',
-      already_reviewed: 'Вы уже оценили это блюдо', own_review: 'Нельзя реагировать на свой отзыв',
+      already_reviewed: 'Вы уже оценили это блюдо', too_many_photos: 'У заведения уже 3 фото', own_review: 'Нельзя реагировать на свой отзыв',
       sign_in_failed: 'Не удалось войти, попробуйте ещё раз', banned: 'Ваш аккаунт заблокирован', not_configured: 'Приложение ещё не настроено',
     },
   };

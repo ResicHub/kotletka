@@ -374,6 +374,17 @@
   const lunchTime = p => p.lunch_from && p.lunch_to ? `${p.lunch_from}–${p.lunch_to}`
     : p.lunch_from ? `${t('lunch_from')} ${p.lunch_from}` : p.lunch_to ? `${t('lunch_to')} ${p.lunch_to}` : '';
   const hasLunch = p => p.lunch === 'yes';
+  // Establishment photos (up to MAX_PLACE_PHOTOS)
+  const MAX_PLACE_PHOTOS = 3;
+  const placePhotos = p => Array.isArray(p.photo_ids) ? p.photo_ids.filter(Boolean) : String(p.photo_ids || '').split(',').filter(Boolean);
+  // One photo, or a swipeable strip with dots when there are several. cls = class of each <img>.
+  function galleryHtml(ids, cls, size = 800) {
+    if (!ids.length) return '';
+    const img = id => `<img class="${cls}" loading="lazy" src="${esc(API.photoUrl(id, size))}" data-act="view-photo" data-src="${esc(API.photoUrl(id, 1600))}" alt="">`;
+    if (ids.length === 1) return img(ids[0]);
+    return `<div class="gallery ${cls}-gal"><div class="gal-track">${ids.map(img).join('')}</div>
+      <div class="gal-dots">${ids.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div></div>`;
+  }
 
   let toastTimer;
   function toast(msg, isError) {
@@ -687,8 +698,10 @@
         <div class="list" id="dish-list">${shown.length ? shown.map(d => dishRow(d)).join('') : `<div class="empty">${t('no_dishes')}</div>`}</div>
         <button class="fab" data-act="add-dish" data-id="${esc(p.id)}">${icon('plus')}<span>${t('add_dish')}</span></button>`;
     }
+    const photos = placePhotos(p);
     return `<div class="pad">
       <div class="card hero">
+        ${galleryHtml(photos, 'hero-photo', 1000)}
         <div class="hero-top"><div>
           <div class="item-sub">${esc(I18N.types(placeTypes(p)))}</div>
           <h1>${esc(p.name)}</h1>
@@ -696,10 +709,12 @@
           <div class="item-sub hours-row">${icon('clock')} ${hoursText(p) ? esc(hoursText(p)) + ' ' + openTag(p) : `<span class="muted">${t('hours_unknown')}</span>`}
             <button class="link small" data-act="edit-hours" data-id="${esc(p.id)}">${hoursText(p) ? t('edit') : t('add')}</button></div>
         </div>${badge(st.pAvg, st.pCount)}</div>
+        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
         <div class="item-sub small">${t('place_rating')}: ${st.pCount ? t('reviews_n', st.pCount) : t('no_ratings')}
           · ${t('dishes_avg')}: ${st.count ? `<b>${st.avg.toFixed(1)}</b> (${t('reviews_n', st.count)})` : '—'}</div>
         <div class="row-btns left">
           <button class="btn ghost sm" data-act="show-on-map" data-id="${esc(p.id)}">${icon('map')} ${t('tab_map')}</button>
+          ${photos.length < MAX_PLACE_PHOTOS ? `<button class="btn ghost sm" data-act="add-place-photo" data-id="${esc(p.id)}">${icon('camera')} ${t('add_place_photo')}</button>` : ''}
           ${canEdit(p) ? `<button class="btn ghost sm" data-act="edit-place" data-id="${esc(p.id)}">${icon('edit')} ${t('edit')}</button>` : ''}
           ${API.isAdmin ? `<button class="btn ghost sm danger-text" data-act="delete-place" data-id="${esc(p.id)}">${icon('trash')} ${t('delete')}</button>` : ''}
         </div>
@@ -767,6 +782,8 @@
     const canDelete = mine || API.isAdmin;
     // In the feed, a review without its own photo shows the dish photo (marked as such)
     const fallback = withContext && d && !r.photo_id ? dishPhoto(d) : '';
+    // ...and an establishment review without its own photo shows the establishment's photos (swipeable when several)
+    const placeFb = withContext && isPlace && p && !r.photo_id ? placePhotos(p) : [];
     const edited = r.updated_at && r.created_at && (new Date(r.updated_at) - new Date(r.created_at) > 60000);
     const re = IX.react[r.id] || { heart: 0, clown: 0, mine: {} };
     const reactBtn = (kind, emoji) => `<button class="react ${re.mine[kind] ? 'on' : ''}" ${mine ? 'disabled' : ''}
@@ -783,7 +800,9 @@
       ${r.comment ? `<p class="review-text">${esc(r.comment)}</p>` : ''}
       ${r.photo_id ? `<img class="review-photo" loading="lazy" src="${esc(API.photoUrl(r.photo_id, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(r.photo_id, 1600))}" alt="">`
         : fallback ? `<figure class="review-photo-fb"><img class="review-photo" loading="lazy" src="${esc(API.photoUrl(fallback, 800))}" data-act="view-photo" data-src="${esc(API.photoUrl(fallback, 1600))}" alt="">
-          <figcaption class="muted small">${t('photo_from_dish')}</figcaption></figure>` : ''}
+          <figcaption class="muted small">${t('photo_from_dish')}</figcaption></figure>`
+        : placeFb.length ? `<figure class="review-photo-fb">${galleryHtml(placeFb, 'review-photo')}
+          <figcaption class="muted small">${t('photo_from_place')}</figcaption></figure>` : ''}
       <div class="review-foot">
         ${reactBtn('heart', '❤️')}${reactBtn('clown', '🤡')}
         <span class="grow"></span>
@@ -997,7 +1016,7 @@
   function placeForm(place, latlng, draft) {
     const edit = !!place; place = place || { name: '', address: '', types: [] };
     const v = { name: place.name, address: place.address || '', open_from: place.open_from || '', open_to: place.open_to || '',
-      types: edit ? placeTypes(place) : [], ...(draft || {}) };
+      description: place.description || '', photos: placePhotos(place), types: edit ? placeTypes(place) : [], ...(draft || {}) };
     const chosen = new Set(v.types);
     const moved = edit && latlng;
     openSheet(edit ? t('edit') : t('add_place'), `<form class="form" id="f-place">
@@ -1011,8 +1030,12 @@
       <div class="label">${t('hours')} <span class="muted">(${t('optional')})</span></div>
       <div class="row2"><label>${t('lunch_from')}<input name="open_from" type="time" value="${esc(v.open_from)}"></label>
         <label>${t('lunch_to')}<input name="open_to" type="time" value="${esc(v.open_to)}"></label></div>
+      <label>${t('description')} <span class="muted">(${t('optional')})</span><textarea name="description" maxlength="300" rows="2" placeholder="${t('place_desc_ph')}">${esc(v.description)}</textarea></label>
+      <div class="label">${t('photos')} <span class="muted">(${t('optional')}, ${t('up_to_n', MAX_PLACE_PHOTOS)})</span></div>
+      ${multiPhotoHtml()}
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-place', w); if (!edit) $('input', f).focus(); // editing: no keyboard, the user may want another field
+      const mph = bindMultiPhotos(f, v.photos, MAX_PLACE_PHOTOS);
       const addr = $('[name=address]', f);
       // Fill the address from the map point (the user can still change it)
       if (latlng && (!edit || moved)) {
@@ -1029,7 +1052,8 @@
         chosen.has(b.dataset.k) ? chosen.delete(b.dataset.k) : chosen.add(b.dataset.k);
         b.classList.toggle('on', chosen.has(b.dataset.k));
       });
-      const formData = () => ({ ...Object.fromEntries(new FormData(f)), types: I18N.TYPES.filter(k => chosen.has(k)) });
+      // photos: ids the place already has + data URLs of new ones, in order (kept while choosing a new location too)
+      const formData = () => ({ ...Object.fromEntries(new FormData(f)), types: I18N.TYPES.filter(k => chosen.has(k)), photos: mph.items.slice() });
       const mv = $('[data-move]', f);
       if (mv) mv.addEventListener('click', () => {
         closeSheet();
@@ -1041,6 +1065,7 @@
       f.addEventListener('submit', async e => {
         e.preventDefault();
         if (!chosen.size) { toast(t('pick_one_type'), true); return; }
+        if (mph.busy) return;
         const data = formData();
         if (latlng) { data.lat = latlng.lat; data.lng = latlng.lng; }
         const btn = $('button[type=submit]', f);
@@ -1163,6 +1188,54 @@
     return st;
   }
 
+  // Several photos (establishment form). Live state: items = Drive ids to keep and data URLs of new photos, in order.
+  function multiPhotoHtml() {
+    return `<div class="mphotos"></div><div class="mph-note muted small" hidden></div>`;
+  }
+  function bindMultiPhotos(root, initial, max) {
+    const st = { items: (initial || []).slice(0, max), busy: false };
+    const box = $('.mphotos', root), note = $('.mph-note', root);
+    const paint = () => {
+      box.innerHTML = st.items.map((x, i) => `<div class="mph"><img src="${esc(API.photoUrl(x, 300))}" alt="">
+          <button type="button" class="mph-x" data-i="${i}" aria-label="${t('remove_photo')}">${icon('x')}</button></div>`).join('') +
+        (st.items.length < max ? `<label class="mph add">${icon('camera')}<span>${t('add_photo')}</span><input type="file" accept="image/*" multiple hidden></label>` : '');
+    };
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.mph-x'); if (!b || st.busy) return;
+      st.items.splice(+b.dataset.i, 1); paint();
+    });
+    box.addEventListener('change', async e => {
+      const files = [...(e.target.files || [])].slice(0, max - st.items.length); if (!files.length) return;
+      st.busy = true; note.hidden = false; note.textContent = t('optimizing');
+      for (const file of files) {
+        try { st.items.push((await optimizeImage(file, 'photo')).dataUrl); } catch (err) { toast(t('bad_image'), true); }
+      }
+      st.busy = false; note.hidden = true; paint();
+    });
+    paint();
+    return st;
+  }
+
+  // Add a photo to an establishment with fewer than MAX_PLACE_PHOTOS (any signed-in user)
+  function placePhotoForm(place) {
+    openSheet(t('add_place_photo'), `<form class="form" id="f-pphoto">
+      <div class="label">${esc(place.name)}</div>
+      ${photoPickerHtml('')}
+      <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
+      const f = $('#f-pphoto', w);
+      const ph = bindPhotoPicker(f, 'photo');
+      $('.ph-in', f).click();
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (ph.busy) return;
+        if (!ph.photo) { toast(t('pick_photo'), true); return; }
+        const res = await busy($('button[type=submit]', f), () => API.call('addPlacePhoto', { id: place.id, photo: ph.photo })).catch(() => null);
+        if (!res) return;
+        upsert('places', res); closeSheet(); afterChange(); toast(t('saved'));
+      });
+    });
+  }
+
   // Add a photo to a dish that has none (any signed-in user)
   function dishPhotoForm(dish) {
     openSheet(t('add_dish_photo'), `<form class="form" id="f-dphoto">
@@ -1223,6 +1296,7 @@
       <div class="label">${labelHtml}</div>
       ${starsHtml()}
       <label>${t('comment')}<textarea name="comment" maxlength="500" rows="3" placeholder="${t('comment_ph')}">${esc(existing ? existing.comment : '')}</textarea></label>
+      <div class="label">${t('photo')} <span class="muted">(${t('optional')})</span></div>
       ${photoPickerHtml(existing && existing.photo_id)}
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-review', w);
@@ -1390,6 +1464,10 @@
     'signin-redirect': () => API.signInRedirect(API.user && API.user.email),
     'badge': el => badgeSheet(el.dataset.id, el.dataset.has === '1'),
     'edit-hours': async el => { const id = el.dataset.id; if (await requireLogin(() => hoursForm(IX.place[id]))) hoursForm(IX.place[id]); },
+    'add-place-photo': async el => {
+      const id = el.dataset.id;
+      if (await requireLogin(() => IX.place[id] && placePhotoForm(IX.place[id]))) placePhotoForm(IX.place[id]);
+    },
     'add-dish-photo': async el => {
       const id = el.dataset.id;
       if (await requireLogin(() => IX.dish[id] && dishPhotoForm(IX.dish[id]))) dishPhotoForm(IX.dish[id]);
@@ -1509,6 +1587,13 @@
         const inp = $('#dish-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (x) {} }
       }
     });
+    // photo strips: light up the dot of the photo in view (scroll events don't bubble, so listen in the capture phase)
+    document.addEventListener('scroll', e => {
+      const tr = e.target;
+      if (!tr.classList || !tr.classList.contains('gal-track')) return;
+      const i = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+      tr.parentNode.querySelectorAll('.gal-dots span').forEach((s, j) => s.classList.toggle('on', i === j));
+    }, true);
     // refresh when the app comes back to the foreground
     let lastLoad = Date.now();
     document.addEventListener('visibilitychange', () => {

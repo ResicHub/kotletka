@@ -358,3 +358,28 @@ img.avatar { object-fit: cover; padding: 0; }
 .review.join { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; font-size: 14.5px;
   background: var(--accent-soft); box-shadow: none; padding: 10px 14px; }
 .review.join .review-who { display: flex; flex-direction: column; }
+
+/* Photo strips (establishment photos): swipe sideways, dots show which one is in view */
+.gallery { position: relative; }
+.gal-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.gal-track::-webkit-scrollbar { display: none; }
+.gal-track > img { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.gal-dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+.gal-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 0 3px rgba(0,0,0,.45); transition: background .2s; }
+.gal-dots span.on { background: #fff; }
+.hero-photo-gal { margin: -14px -14px 12px; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+.hero-photo-gal .hero-photo { width: 100%; margin: 0; border-radius: 0; }
+.review-photo-gal { margin-top: 10px; border-radius: 10px; overflow: hidden; }
+.review-photo-gal .review-photo { margin-top: 0; border-radius: 0; }
+.hero .desc { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Several photos in a form */
+.mphotos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mph { position: relative; width: 80px; height: 80px; }
+.mph img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.mph-x { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--card);
+  background: var(--toast-bg); color: #fff; display: grid; place-items: center; padding: 0; }
+.mph-x .ic { width: 12px; height: 12px; }
+.form label.mph.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; margin: 0;
+  border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 11.5px; font-weight: 600; text-align: center; cursor: pointer; }
+.mph-note { margin-bottom: 8px; }

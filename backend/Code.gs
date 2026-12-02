@@ -25,7 +25,8 @@ const SCHEMA = {
   // lunch = 'yes' / 'no' / '' (unknown); lunch_from/lunch_to = "12:00"; lunch_menu = free text
   Places:  ['id', 'name', 'address', 'lat', 'lng', 'type', 'osm_id', 'created_by', 'created_at',
             'lunch', 'lunch_from', 'lunch_to', 'lunch_menu', 'lunch_photo_id', 'open_from', 'open_to',
-            'promo', 'promo_by', 'promo_at'],  // promo = current promotions (free text), who and when last set it
+            'promo', 'promo_by', 'promo_at',  // promo = current promotions (free text), who and when last set it
+            'description', 'photo_ids'],      // short description; photo_ids = up to MAX_PLACE_PHOTOS Drive ids, comma-separated
   // lunch = 'yes' when the dish is part of the business lunch (any category); empty otherwise
   Dishes:  ['id', 'place_id', 'name', 'description', 'category', 'price', 'photo_id', 'created_by', 'created_at', 'lunch'],
   Reviews: ['id', 'dish_id', 'place_id', 'user_id', 'rating', 'comment', 'photo_id', 'created_at', 'updated_at'],
@@ -53,7 +54,8 @@ const CATEGORIES = [
 const LEGACY_CATEGORIES = { dumplings: 'pelmeni', asian: 'other_main', street_food: 'other_fast',
   drinks: 'soft_drinks', other: 'other_main', business_lunch: 'other_main' };
 
-const LIMITS = { promo: 500, name: 80, placeName: 30, address: 30, description: 300, comment: 500, displayName: 40, lunchMenu: 600, photoBytes: 900000 }; // the app sends optimized JPEGs of ~150–450 KB
+const MAX_PLACE_PHOTOS = 3;
+const LIMITS = { promo: 500, placeDesc: 300, name: 80, placeName: 30, address: 30, description: 300, comment: 500, displayName: 40, lunchMenu: 600, photoBytes: 900000 }; // the app sends optimized JPEGs of ~150–450 KB
 
 // ===== ENTRY POINTS =====
 function doGet() {
@@ -217,10 +219,12 @@ const ACTIONS = {
     Object.assign(place, lunch_(p));
     place.open_from = time_(p.open_from);
     place.open_to = time_(p.open_to);
+    place.description = text_(p.description, LIMITS.placeDesc);
     return withLock_(() => {
       const dup = readAll_('Places').find(x => sameName_(x.name, place.name) &&
         Math.abs(x.lat - place.lat) < 0.002 && Math.abs(x.lng - place.lng) < 0.003);
       if (dup) throw new ApiError('place_exists');
+      place.photo_ids = setPlacePhotos_(place, p.photos).join(',');
       appendRow_('Places', place);
       return cleanPlace_(place);
     });
@@ -240,6 +244,8 @@ const ACTIONS = {
       if ('lunch' in p) Object.assign(place, lunch_(p));
       if ('open_from' in p || 'open_to' in p) { place.open_from = time_(p.open_from); place.open_to = time_(p.open_to); }
       if (p.lat != null && p.lng != null) { place.lat = num_(p.lat, 'bad_location'); place.lng = num_(p.lng, 'bad_location'); }
+      if ('description' in p) place.description = text_(p.description, LIMITS.placeDesc);
+      if (Array.isArray(p.photos)) place.photo_ids = setPlacePhotos_(place, p.photos).join(',');
       updateRow_('Places', place);
       return cleanPlace_(place);
     });
@@ -291,6 +297,22 @@ const ACTIONS = {
     });
   },
 
+  // Any signed-in user can add a photo to an establishment while it has fewer than MAX_PLACE_PHOTOS;
+  // removing or reordering is done in the edit form (the author or a moderator). {id, photo}
+  addPlacePhoto(req) {
+    auth_(req);
+    return withLock_(() => {
+      const place = findById_('Places', req.id);
+      if (!place) throw new ApiError('not_found');
+      const ids = placePhotoIds_(place);
+      if (ids.length >= MAX_PLACE_PHOTOS) throw new ApiError('too_many_photos');
+      ids.push(savePhoto_(req.photo, 'place_' + place.id));
+      place.photo_ids = ids.join(',');
+      updateRow_('Places', place);
+      return cleanPlace_(place);
+    });
+  },
+
   deletePlace(req) {
     requireAdmin_(auth_(req));
     return withLock_(() => {
@@ -301,7 +323,7 @@ const ACTIONS = {
       deleteReviews_(r => r.place_id === id, 'PlaceReviews');
       deleteWhere_('Wishlist', w => dishIds[w.dish_id]);
       deleteWhere_('Dishes', d => d.place_id === id, trashPhoto_);
-      deleteWhere_('Places', p => p.id === id, p => trashFile_(p.lunch_photo_id));
+      deleteWhere_('Places', p => p.id === id, p => { trashFile_(p.lunch_photo_id); placePhotoIds_(p).forEach(trashFile_); });
       return { id };
     });
   },
@@ -590,6 +612,23 @@ function trashFile_(id) {
   try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ }
 }
 
+function placePhotoIds_(p) {
+  return String(p.photo_ids || '').split(',').map(x => x.trim()).filter(Boolean);
+}
+// The new photo list of a place from the app: each item is an id it already has (kept) or a data URL (saved).
+// Photos left out go to the Trash. Returns the new list of ids (at most MAX_PLACE_PHOTOS).
+function setPlacePhotos_(place, list) {
+  const old = placePhotoIds_(place);
+  const out = [];
+  (Array.isArray(list) ? list : []).slice(0, MAX_PLACE_PHOTOS).forEach(x => {
+    x = String(x || '');
+    if (x.indexOf('data:') === 0) out.push(savePhoto_(x, 'place_' + place.id));
+    else if (old.includes(x) && !out.includes(x)) out.push(x);
+  });
+  old.filter(id => !out.includes(id)).forEach(trashFile_);
+  return out;
+}
+
 // ===== SHEET HELPERS =====
 function sheet_(name) {
   const ss = SpreadsheetApp.getActive();
@@ -702,7 +741,8 @@ function cleanPlace_(p) {
     types: splitTypes_(p.type), created_by: p.created_by, created_at: p.created_at,
     lunch: p.lunch || '', lunch_from: p.lunch_from || '', lunch_to: p.lunch_to || '', lunch_menu: p.lunch_menu || '',
     lunch_photo_id: p.lunch_photo_id || '', open_from: p.open_from || '', open_to: p.open_to || '',
-    promo: p.promo || '', promo_by: p.promo_by || '', promo_at: p.promo_at || '' };
+    promo: p.promo || '', promo_by: p.promo_by || '', promo_at: p.promo_at || '',
+    description: p.description || '', photo_ids: placePhotoIds_(p) };
 }
 function cleanDish_(d) {
   return { id: d.id, place_id: d.place_id, name: d.name, description: d.description, category: category_(d.category),
@@ -950,7 +990,7 @@ function cleanup_(apply) {
   if (!apply) { console.log('Preview only — nothing changed. Run cleanupKeepOnlyMine to apply.'); return; }
 
   withLock_(() => {
-    places.filter(p => !keepPlaces[p.id]).forEach(p => trashFile_(p.lunch_photo_id));
+    places.filter(p => !keepPlaces[p.id]).forEach(p => { trashFile_(p.lunch_photo_id); placePhotoIds_(p).forEach(trashFile_); });
     dishes.filter(d => !keepDishes[d.id]).forEach(trashPhoto_);
     reviews.filter(r => !keepReview(r)).forEach(trashPhoto_);
     placeReviews.filter(r => !(keepPlaces[r.place_id] && admins[r.user_id])).forEach(trashPhoto_);
@@ -986,7 +1026,7 @@ function deleteUnusedPhotos() {
   readAll_('Dishes').forEach(d => { if (d.photo_id) used[d.photo_id] = true; });
   readAll_('Reviews').forEach(r => { if (r.photo_id) used[r.photo_id] = true; });
   readAll_('PlaceReviews').forEach(r => { if (r.photo_id) used[r.photo_id] = true; });
-  readAll_('Places').forEach(p => { if (p.lunch_photo_id) used[p.lunch_photo_id] = true; });
+  readAll_('Places').forEach(p => { if (p.lunch_photo_id) used[p.lunch_photo_id] = true; placePhotoIds_(p).forEach(id => { used[id] = true; }); });
   readAll_('Users').forEach(u => { if (u.avatar_id) used[u.avatar_id] = true; });
   const it = photoFolder_().getFiles();
   let removed = 0, bytes = 0;

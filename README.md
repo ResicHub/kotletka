@@ -27,6 +27,9 @@ Google blocks sign-in inside in-app browsers.
 - **Top dishes:** the best-rated dishes in the city. A dish with one 10/10 doesn't beat a dish with ten 9/10s.
 - **Filters:** dish category and subcategory, "Business lunch".
   Establishments and dishes can be sorted by rating or by the number of reviews.
+- **Establishment card:** a short description and up to 3 photos (swipe to see them all). The author can edit them;
+  anyone can add a photo while there are fewer than 3. Establishment reviews can have their own photo too;
+  on the Wall, a review without one shows the establishment's photos.
 - **Business lunch:** every place has a block with yes / no / unknown, hours and a menu (text or a photo). Anyone can update it.
 - **Opening hours:** anyone can set them; places show "Open now" or "Closed".
 - **Want to try:** tap 🔖 on a dish or on a friend's review to save it to your list (in Profile).
