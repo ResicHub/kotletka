@@ -916,17 +916,15 @@
   function viewProfile() {
     const u = API.user;
     const th = themeSetting();
-    const langs = `<div class="lang-row"><span class="muted small">${t('language')}</span><div class="seg mini">
-      <button class="${I18N.lang === 'en' ? 'on' : ''}" data-act="set-lang" data-v="en">EN</button>
-      <button class="${I18N.lang === 'ru' ? 'on' : ''}" data-act="set-lang" data-v="ru">RU</button></div></div>
-      <div class="lang-row"><span class="muted small">${t('theme')}</span><div class="seg mini">
+    // the language is switched with the EN/RU button in the header
+    const themeRow = `<div class="lang-row"><span class="muted small">${t('theme')}</span><div class="seg mini">
       ${['auto', 'light', 'dark'].map(v => `<button class="${th === v ? 'on' : ''}" data-act="set-theme" data-v="${v}">${t('theme_' + v)}</button>`).join('')}</div></div>`;
     const foot = `<div class="list compact info-links">
         <button class="item" data-act="open-changelog"><span class="item-main item-title">📰 ${t('whats_new')}${changelogUnseen() ? ' <span class="new-dot"></span>' : ''}</span>${icon('back')}</button>
         <button class="item" data-act="open-about"><span class="item-main item-title">👋 ${t('about_author')}</span>${icon('back')}</button></div>
       <p class="muted small center">${t('install_hint')}</p>
       <p class="muted small center">Map data © OpenStreetMap contributors</p>`;
-    if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${langs}${foot}</div>`;
+    if (!u) return `<div class="pad"><div class="card center"><p>${t('sign_in_needed')}</p>${signInBlock()}</div>${themeRow}${foot}</div>`;
     const mine = allReviews().filter(r => r.user_id === u.id).sort(byNewest);
     const wish = [...IX.wish].map(id => IX.dish[id]).filter(Boolean);
     const visit = [...IX.wishPlace].map(id => IX.place[id]).filter(Boolean);
@@ -953,7 +951,7 @@
       ${addedPlacesHtml(u.id)}
       ${badgesHead(u.id)}
       ${badgesHtml(u.id, showLockedBadges())}
-      ${langs}
+      ${themeRow}
       ${API.isModerator ? `<h3>${t('mod_tools')}</h3>
       <div class="lang-row"><span class="muted small">${t('user_mode')}</span><div class="seg mini">
         <button class="${API.userMode ? '' : 'on'}" data-act="set-user-mode" data-v="0">${t('admin')}</button>
@@ -1575,7 +1573,6 @@
         S.db.reactions = S.db.reactions.filter(x => x.review_id !== id);
       }, () => API.call('deletePlaceReview', { id }))) toast(t('deleted'));
     },
-    'set-lang': el => { I18N.setLang(el.dataset.v); render(); refreshMarkers(); },
     'set-theme': el => { try { localStorage.setItem('theme', el.dataset.v); } catch (e) {} applyTheme(); render(); },
     'map-filter': () => { S.mapOnlyReviewed = !S.mapOnlyReviewed; refreshMarkers(); renderMapOverlay(); },
     'locate': () => {

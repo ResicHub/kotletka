@@ -21,6 +21,7 @@ window.CHANGELOG = [
         'When you add a dish together with your review, the photo is saved once: your review shows the dish photo',
         'The review form shows a clear “Photo (optional)” field',
         'Tap the friendly message at the top to close it',
+        'The language is switched only with the EN/RU button at the top of the screen (no longer in your profile)',
       ],
     },
     ru: {
@@ -36,6 +37,7 @@ window.CHANGELOG = [
         'Если добавить блюдо вместе с отзывом, фото сохраняется один раз: в отзыве показывается фото блюда',
         'В форме отзыва появилось понятное поле «Фото (необязательно)»',
         'Дружеское сообщение вверху теперь закрывается касанием',
+        'Язык переключается только кнопкой EN/RU вверху экрана (в профиле его больше нет)',
       ],
     },
   },
