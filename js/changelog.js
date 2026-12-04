@@ -7,6 +7,26 @@
 // Do NOT mention moderator-only tools, hidden switches or flags, badge names/conditions (they are a surprise),
 // backend/Sheet/Drive details, or internal data migrations.
 window.CHANGELOG = [
+  { date: '2026-12-04',
+    en: {
+      new: [
+        'Profile picture: after choosing a photo, move and zoom it to pick the part that goes in the circle',
+      ],
+      fixes: [
+        'Establishment photos are saved in higher resolution',
+        'Forms show the same clear message under a field that needs fixing on every phone and computer, and Save takes you straight to the first such field',
+      ],
+    },
+    ru: {
+      new: [
+        'Аватар: после выбора фото его можно сдвинуть и увеличить, чтобы выбрать, что попадёт в круг',
+      ],
+      fixes: [
+        'Фото заведений сохраняются в более высоком качестве',
+        'Формы на любом телефоне и компьютере показывают одинаковую понятную подсказку под полем, которое нужно исправить, а «Сохранить» сразу переводит к первому такому полю',
+      ],
+    },
+  },
   { date: '2026-12-02',
     en: {
       new: [

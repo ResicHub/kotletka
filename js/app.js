@@ -335,24 +335,65 @@
       const el = e.target; if (!el.matches || !el.matches('input[data-time]')) return;
       const clean = el.value.replace(/[^\d:.,]/g, '');
       if (clean !== el.value) el.value = clean;
-      el.setCustomValidity(''); el.classList.remove('bad');
     });
-    // on leaving the field: tidy it up to HH:MM, or mark it red
+    // on leaving the field: tidy it up to HH:MM, or show what is wrong
     document.addEventListener('focusout', e => {
       const el = e.target; if (!el.matches || !el.matches('input[data-time]')) return;
       const v = parseTime(el.value);
-      if (v === null) el.classList.add('bad'); else el.value = v;
+      if (v === null) showFieldError(el, t('bad_time')); else el.value = v;
     });
-    // before saving: the same, so a wrong time is never sent (fields in hidden parts of the form are just cleared)
+  }
+
+  // ---------------- Form checks ----------------
+  // Browsers show their own "fill in this field" bubbles, and they look and behave differently on every phone and PC,
+  // so sheet forms are novalidate and checked here instead: a red message under each field to fix, and on Save
+  // the first such field gets the focus. Besides required/number/time fields, an element with data-need="<i18n key>"
+  // (type chips, rating stars) must contain something chosen (.on).
+  const isShown = el => el.getClientRects().length > 0;
+  function fieldProblem(el) {
+    if (el.dataset.need) return el.querySelector('.on') ? '' : t(el.dataset.need);
+    if (el.matches('input[data-time]')) {
+      const v = parseTime(el.value);
+      if (v === null) return t('bad_time');
+      el.value = v; return '';
+    }
+    if (el.required && !String(el.value).trim()) return t(el.tagName === 'SELECT' ? 'need_pick' : 'need_fill');
+    if (el.type === 'number' && !el.validity.valid) return t('bad_number');
+    return '';
+  }
+  function showFieldError(el, msg) {
+    clearFieldError(el);
+    el.classList.add('bad'); el.setAttribute('aria-invalid', 'true');
+    const m = document.createElement('span');
+    m.className = 'field-err'; m.setAttribute('role', 'alert'); m.textContent = msg;
+    el.insertAdjacentElement('afterend', m);
+  }
+  function clearFieldError(el) {
+    if (!el.classList.contains('bad')) return;
+    el.classList.remove('bad'); el.removeAttribute('aria-invalid');
+    const m = el.nextElementSibling; if (m && m.classList.contains('field-err')) m.remove();
+  }
+  function bindFormChecks() {
+    // runs before the form's own submit handler, which only gets a form with nothing to fix
     document.addEventListener('submit', e => {
-      e.target.querySelectorAll('input[data-time]').forEach(el => {
-        const v = parseTime(el.value);
-        if (v !== null) { el.value = v; return; }
-        if (!el.offsetParent) { el.value = ''; return; }
-        e.preventDefault(); e.stopImmediatePropagation();
-        el.setCustomValidity(t('bad_time')); el.reportValidity();
+      const f = e.target; let first = null;
+      f.querySelectorAll('input, select, textarea, [data-need]').forEach(el => {
+        // hidden part of the form: not checked, but a wrong time there is cleared so it is never sent
+        if (!isShown(el)) { if (el.matches('input[data-time]') && parseTime(el.value) === null) el.value = ''; clearFieldError(el); return; }
+        const msg = fieldProblem(el);
+        if (msg) { showFieldError(el, msg); first = first || el; } else clearFieldError(el);
       });
+      if (!first) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const target = first.dataset.need ? first.querySelector('button') || first : first;
+      target.focus({ preventScroll: true });
+      first.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, true);
+    // the message goes away as soon as the field is changed
+    const clear = sel => e => { const el = e.target.closest && e.target.closest(sel); if (el) clearFieldError(el); };
+    document.addEventListener('input', clear('.form .bad'));
+    document.addEventListener('change', clear('.form .bad'));
+    document.addEventListener('click', clear('.form [data-need].bad')); // a chip or a star was tapped
   }
 
   // Authors can edit their own places and dishes; moderators can edit everything.
@@ -455,10 +496,11 @@
   // Establishment photos (up to MAX_PLACE_PHOTOS)
   const MAX_PLACE_PHOTOS = 3;
   const placePhotos = p => Array.isArray(p.photo_ids) ? p.photo_ids.filter(Boolean) : String(p.photo_ids || '').split(',').filter(Boolean);
-  // One photo, or a swipeable strip with dots when there are several. cls = class of each <img>.
+  // Establishment photos: one, or a swipeable strip with dots when there are several. cls = class of each <img>.
+  // Opened full size at 1800 px, the size they are saved at (IMAGE_PROFILES.place).
   function galleryHtml(ids, cls, size = 800) {
     if (!ids.length) return '';
-    const img = id => `<img class="${cls}" loading="lazy" src="${esc(API.photoUrl(id, size))}" data-act="view-photo" data-src="${esc(API.photoUrl(id, 1600))}" alt="">`;
+    const img = id => `<img class="${cls}" loading="lazy" src="${esc(API.photoUrl(id, size))}" data-act="view-photo" data-src="${esc(API.photoUrl(id, 1800))}" alt="">`;
     if (ids.length === 1) return img(ids[0]);
     return `<div class="gallery ${cls}-gal"><div class="gal-track">${ids.map(img).join('')}</div>
       <div class="gal-dots">${ids.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div></div>`;
@@ -485,6 +527,7 @@
     let downOnBackdrop = false;
     wrap.addEventListener('pointerdown', e => { downOnBackdrop = e.target === wrap; });
     wrap.addEventListener('click', e => { if (e.target === wrap && downOnBackdrop && !wrap.querySelector('form')) closeSheet(); });
+    wrap.querySelectorAll('form').forEach(f => { f.noValidate = true; }); // checked by bindFormChecks
     document.body.appendChild(wrap);
     requestAnimationFrame(() => wrap.classList.add('open'));
     if (onMount) onMount(wrap);
@@ -529,8 +572,9 @@
   // the target size. Also drops metadata (GPS location etc.) and fixes rotation. Keeps Google Drive from filling up.
   const IMAGE_PROFILES = {
     photo: { maxSide: 1280, targetKB: 250 },  // dish and review photos
+    place: { maxSide: 1800, targetKB: 450 },  // establishment photos: the big photo at the top of the card
     menu: { maxSide: 1800, targetKB: 500 },   // business lunch menus: bigger, so small text stays readable
-    avatar: { maxSide: 400, targetKB: 60, square: true }, // profile pictures, cropped to a square
+    avatar: { maxSide: 400, targetKB: 60, square: true }, // profile pictures: the square chosen in cropper(), else the centre one
   };
   async function loadBitmap(file) {
     if (window.createImageBitmap) {
@@ -544,13 +588,14 @@
     });
   }
   const dataUrlKB = d => Math.round((d.length - d.indexOf(',') - 1) * 0.75 / 1024);
-  async function optimizeImage(file, profileName) {
+  // crop = { x, y, size }: a square of the picture (in its own pixels) to use instead of the whole picture
+  async function optimizeImage(file, profileName, crop) {
     const prof = IMAGE_PROFILES[profileName] || IMAGE_PROFILES.photo;
     const src = await loadBitmap(file);
-    // square profiles use the centre square of the picture
-    const cs = prof.square ? Math.min(src.width, src.height) : 0;
-    const sx = prof.square ? (src.width - cs) / 2 : 0, sy = prof.square ? (src.height - cs) / 2 : 0;
-    const sw = prof.square ? cs : src.width, sh = prof.square ? cs : src.height;
+    // square profiles use the chosen square, or else the centre square of the picture
+    const cs = crop ? crop.size : prof.square ? Math.min(src.width, src.height) : 0;
+    const sx = crop ? crop.x : prof.square ? (src.width - cs) / 2 : 0, sy = crop ? crop.y : prof.square ? (src.height - cs) / 2 : 0;
+    const sw = cs || src.width, sh = cs || src.height;
     let side = Math.min(prof.maxSide, Math.max(sw, sh));
     // Already small (fits the size and the resolution): don't shrink or squeeze it again, only re-save it
     // (that still drops the location data) at a high quality.
@@ -1155,7 +1200,7 @@
     openSheet(edit ? t('edit') : t('add_place'), `<form class="form" id="f-place">
       <label>${t('name')}<input name="name" required maxlength="30" value="${esc(v.name)}"></label>
       <div class="label">${t('types_pick')}</div>
-      <div class="chips wrap type-pick">${I18N.TYPES.map(k => `<button type="button" class="chip ${chosen.has(k) ? 'on' : ''}" data-k="${k}">${esc(I18N.type(k))}</button>`).join('')}</div>
+      <div class="chips wrap type-pick" data-need="pick_one_type">${I18N.TYPES.map(k => `<button type="button" class="chip ${chosen.has(k) ? 'on' : ''}" data-k="${k}">${esc(I18N.type(k))}</button>`).join('')}</div>
       <label>${t('address')} <span class="muted">(${t('optional')})</span><input name="address" maxlength="30" value="${esc(v.address)}">
         <span class="muted small addr-note" hidden></span></label>
       ${edit ? `<div class="loc-row">${icon('pin')}<span class="grow small ${moved ? '' : 'muted'}">${moved ? t('location_changed') : t('location')}</span>
@@ -1197,7 +1242,6 @@
       });
       f.addEventListener('submit', async e => {
         e.preventDefault();
-        if (!chosen.size) { toast(t('pick_one_type'), true); return; }
         if (mph.busy) return;
         const data = formData();
         if (latlng) { data.lat = latlng.lat; data.lng = latlng.lng; }
@@ -1268,7 +1312,6 @@
         data.category = (I18N.CAT_TREE[data.group] || []).length ? data.sub : data.group;
         data.lunch = !!data.lunch;
         const review = withRev && withRev.checked ? { rating: stars.value, comment: data.comment || '' } : null;
-        if (review && review.rating == null) { toast(I18N.err('bad_rating'), true); return; }
         delete data.group; delete data.sub; delete data.with_review; delete data.comment;
         if (ph.photo) data.photo = ph.photo;
         if (ph.removePhoto) data.removePhoto = true;
@@ -1301,12 +1344,21 @@
         <div class="ph-note muted small" hidden></div>
       </div>`;
   }
-  // profile: 'photo' (dishes, reviews) or 'menu' (business lunch menu)
+  // profile: a key of IMAGE_PROFILES. 'avatar' first shows cropper(): then st.crop is set and st.cropped() makes the photo.
   function bindPhotoPicker(root, profile = 'photo') {
-    const st = { photo: null, removePhoto: false, busy: false };
+    const st = { photo: null, removePhoto: false, busy: false, crop: null, file: null,
+      cropped: async () => (await optimizeImage(st.file, profile, st.crop.rect())).dataUrl };
     const prev = $('.ph-prev', root), inp = $('.ph-in', root), rm = $('.ph-rm', root), note = $('.ph-note', root);
+    const dropCrop = () => { if (st.crop) { st.crop.destroy(); st.crop = null; } };
     inp.addEventListener('change', async () => {
       const file = inp.files[0]; if (!file) return;
+      if (profile === 'avatar') {
+        dropCrop();
+        try { st.crop = await cropper($('.photo-pick', root), file); } catch (err) { inp.value = ''; toast(t('bad_image'), true); return; }
+        st.file = file; st.photo = null; st.removePhoto = false;
+        prev.hidden = true; rm.hidden = false; note.hidden = false; note.textContent = t('crop_hint');
+        return;
+      }
       st.busy = true; note.hidden = false; note.textContent = t('optimizing');
       try {
         const r = await optimizeImage(file, profile);
@@ -1317,9 +1369,73 @@
       st.busy = false;
     });
     rm.addEventListener('click', () => {
-      st.photo = null; st.removePhoto = true; prev.hidden = true; rm.hidden = true; note.hidden = true; inp.value = '';
+      dropCrop(); st.photo = null; st.removePhoto = true; prev.hidden = true; rm.hidden = true; note.hidden = true; inp.value = '';
     });
     return st;
+  }
+
+  // Choose the square part of a picture for a profile picture: drag to move, pinch / mouse wheel / slider to zoom.
+  // The circle shows how the round profile picture will look. Resolves (once the picture has loaded) to
+  // { rect() = the chosen square in the picture's own pixels, destroy() }.
+  function cropper(after, file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const wrap = document.createElement('div'); wrap.className = 'crop-wrap';
+      wrap.innerHTML = `<div class="crop"><img alt=""></div>
+        <input class="crop-range" type="range" min="1" max="4" step="0.01" value="1" aria-label="${t('zoom')}">`;
+      const box = $('.crop', wrap), img = $('img', wrap), range = $('.crop-range', wrap);
+      const MAX_ZOOM = 4;
+      // state: zoom (1 = the short side fills the square) and the picture point at the centre of the square
+      let w, h, z = 1, cx, cy;
+      const V = () => box.clientWidth;
+      const scale = () => V() / Math.min(w, h) * z;
+      const clamp = () => {
+        const half = V() / 2 / scale();
+        cx = Math.min(Math.max(cx, half), w - half); cy = Math.min(Math.max(cy, half), h - half);
+      };
+      const paint = () => {
+        clamp(); const s = scale();
+        img.style.transform = `translate(${V() / 2 - cx * s}px, ${V() / 2 - cy * s}px) scale(${s})`;
+        range.value = z;
+      };
+      // zoom keeping the point (px, py) of the square in place
+      const zoomAt = (nz, px, py) => {
+        const s = scale(), ix = cx + (px - V() / 2) / s, iy = cy + (py - V() / 2) / s;
+        z = Math.min(MAX_ZOOM, Math.max(1, nz));
+        const s2 = scale(); cx = ix - (px - V() / 2) / s2; cy = iy - (py - V() / 2) / s2;
+        paint();
+      };
+      const pan = (dx, dy) => { const s = scale(); cx -= dx / s; cy -= dy / s; };
+      const pts = new Map(); let pinch = null;
+      const local = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); pinch = null; });
+      box.addEventListener('pointermove', e => {
+        if (!pts.has(e.pointerId)) return;
+        const last = pts.get(e.pointerId), cur = local(e); pts.set(e.pointerId, cur);
+        if (pts.size === 1) { pan(cur[0] - last[0], cur[1] - last[1]); paint(); return; }
+        // two fingers: move with their midpoint, zoom by their distance
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (pinch && pinch.d > 0) { pan(mid[0] - pinch.mid[0], mid[1] - pinch.mid[1]); zoomAt(z * d / pinch.d, mid[0], mid[1]); }
+        pinch = { d, mid };
+      });
+      const up = e => { pts.delete(e.pointerId); pinch = null; };
+      box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+      box.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = local(e); zoomAt(z * Math.exp(-e.deltaY / 300), x, y); }, { passive: false });
+      range.addEventListener('input', () => zoomAt(+range.value, V() / 2, V() / 2));
+      const ro = window.ResizeObserver ? new ResizeObserver(() => { if (w) paint(); }) : null;
+      const api = {
+        rect: () => { clamp(); const size = V() / scale(); return { x: cx - size / 2, y: cy - size / 2, size }; },
+        destroy: () => { if (ro) ro.disconnect(); wrap.remove(); URL.revokeObjectURL(url); },
+      };
+      img.onload = () => {
+        w = img.naturalWidth; h = img.naturalHeight; cx = w / 2; cy = h / 2;
+        after.insertAdjacentElement('afterend', wrap); if (ro) ro.observe(box); paint();
+        resolve(api);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
   }
 
   // Several photos (establishment form). Live state: items = Drive ids to keep and data URLs of new photos, in order.
@@ -1342,7 +1458,7 @@
       const files = [...(e.target.files || [])].slice(0, max - st.items.length); if (!files.length) return;
       st.busy = true; note.hidden = false; note.textContent = t('optimizing');
       for (const file of files) {
-        try { st.items.push((await optimizeImage(file, 'photo')).dataUrl); } catch (err) { toast(t('bad_image'), true); }
+        try { st.items.push((await optimizeImage(file, 'place')).dataUrl); } catch (err) { toast(t('bad_image'), true); }
       }
       st.busy = false; note.hidden = true; paint();
     });
@@ -1357,7 +1473,7 @@
       ${photoPickerHtml('')}
       <button class="btn primary wide" type="submit">${t('save')}</button></form>`, w => {
       const f = $('#f-pphoto', w);
-      const ph = bindPhotoPicker(f, 'photo');
+      const ph = bindPhotoPicker(f, 'place');
       $('.ph-in', f).click();
       f.addEventListener('submit', async e => {
         e.preventDefault();
@@ -1413,7 +1529,7 @@
   // 1–10 stars (used by the review form and by "include my review" in the dish form)
   function starsHtml() {
     return `<div class="label">${t('your_rating')}: <b class="r-val">-</b>/10</div>
-      <div class="stars">${Array.from({ length: 10 }, (_, i) =>
+      <div class="stars" data-need="need_rating">${Array.from({ length: 10 }, (_, i) =>
         `<button type="button" class="star" data-r="${i + 1}" aria-label="${i + 1}">${icon('star')}</button>`).join('')}</div>`;
   }
   // Returns { value } = the chosen rating or null. Old 0 ratings (before 1–10) start empty, so a new one must be chosen.
@@ -1442,7 +1558,6 @@
       f.addEventListener('submit', async e => {
         e.preventDefault();
         const rating = stars.value;
-        if (rating == null) { toast(I18N.err('bad_rating'), true); return; }
         if (ph.busy) return;
         const btn = $('button[type=submit]', f);
         const res = await busy(btn, () => save(rating, new FormData(f).get('comment'), ph)).catch(() => null);
@@ -1518,9 +1633,9 @@
       f.addEventListener('submit', async e => {
         e.preventDefault();
         if (ph.busy) return;
-        if (!ph.photo && !ph.removePhoto) { closeSheet(); return; }
-        const res = await busy($('button[type=submit]', f), () => API.call('updateProfile',
-          ph.photo ? { avatar: ph.photo } : { removeAvatar: true })).catch(() => null);
+        if (!ph.crop && !ph.removePhoto) { closeSheet(); return; }
+        const res = await busy($('button[type=submit]', f), async () => API.call('updateProfile',
+          ph.crop ? { avatar: await ph.cropped() } : { removeAvatar: true })).catch(() => null);
         if (!res) return;
         API.setUser({ avatar_id: res.avatar_id });
         const u = S.db.users.find(x => x.id === res.id); if (u) u.avatar_id = res.avatar_id; else S.db.users.push(res);
@@ -1720,6 +1835,7 @@
 
   function bindEvents() {
     bindTimeInputs();
+    bindFormChecks();
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-act]');
       if (!el || el.closest('.leaflet-popup')) return;
